@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { pool, withTransaction } from '../config/database';
 import { ApiResponse } from '../utils/apiResponse';
-import { assignedPolicy } from '../modules/procurement/shared';
+import { assignedPolicy, assignedLegacyApprovals, assertIndependentPending } from '../modules/procurement/shared';
 import {
   amount,
   fail,
@@ -104,9 +104,8 @@ requisitionRouter.post(
       [...orgParams(a), uuid.parse(req.params.id)]
     );
     if (!updated.rowCount) fail('No accessible draft owned by you is available to submit.', 409);
-    const extension=(await c.query("SELECT to_regclass('public.approval_requests') table_name")).rows[0]?.table_name;
-    if(extension){
-      const policy=await assignedPolicy(c,a,updated.rows[0].project_id,'REQUISITION');
+    if(assignedLegacyApprovals()){
+      const policy=await assignedPolicy(c,a,updated.rows[0].project_id,'REQUISITION',updated.rows[0].site_id);
       if(!(await c.query('SELECT sum(quantity*estimated_unit_price)<=$2::numeric within_limit FROM requisition_items WHERE requisition_id=$1',[updated.rows[0].id,policy.max_amount])).rows[0]?.within_limit)fail('The estimate exceeds the assigned reviewer limit.',403);
       await insert(c,'approval_requests',{organization_id:a.organizationId,policy_id:policy.id,requisition_id:updated.rows[0].id,approver_id:policy.approver_id,requester_id:a.userId,max_amount:policy.max_amount,legacy_policy_id:policy.legacy_policy_id});
     }
@@ -139,7 +138,8 @@ requisitionRouter.post(
         fail('A requester cannot decide their own requisition.', 403);
       const extension=(await c.query("SELECT to_regclass('public.approval_requests') table_name")).rows[0]?.table_name;
       const assigned=extension?(await c.query('SELECT * FROM approval_requests WHERE requisition_id=$1 AND organization_id=$2 FOR UPDATE',[id,a.organizationId])).rows[0]:undefined;
-      if(assigned&&(assigned.approver_id!==a.userId||assigned.status!=='PENDING'))fail('Only the assigned pending reviewer may decide.',403);
+      if(assigned) assertIndependentPending(a,{...assigned,document_status:record.status});
+      else if(assignedLegacyApprovals() || record.required_by_date != null) fail('This request needs an explicitly reviewed approval assignment before a decision.');
       const policy = await c.query(
         `SELECT id,max_amount >= (SELECT SUM(quantity*estimated_unit_price) FROM requisition_items WHERE requisition_id=$2) AS within_limit
        FROM requisition_approval_policies WHERE organization_id=$1 AND ($3::bigint IS NULL OR id=$3) ORDER BY id DESC LIMIT 1`,

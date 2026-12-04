@@ -19,6 +19,7 @@ servers:
     description: Version 1 API
 
 tags:
+  - name: Procurement
   - name: Health
   - name: Authentication
   - name: Organization
@@ -388,6 +389,1253 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /procurement/suppliers:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementSuppliers
+      description: Supplier COMPANY directory; IDs are not supplier user IDs.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementSuppliers
+      description: Requires supplier.manage.
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Success envelope with data.row supplier company.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                name:
+                  type: string
+                contact_person:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                phone:
+                  type: string
+                address:
+                  type: string
+                  nullable: true
+                status:
+                  type: string
+                  enum:
+                    - ACTIVE
+                    - INACTIVE
+                    - SUSPENDED
+              required:
+                - code
+                - name
+                - contact_person
+                - email
+                - phone
+  /procurement/suppliers/{id}:
+    patch:
+      tags:
+        - Procurement
+      operationId: procurementPatchProcurementSuppliersId
+      description: Partial supplier company update.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                name:
+                  type: string
+                contact_person:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                phone:
+                  type: string
+                address:
+                  type: string
+                  nullable: true
+                status:
+                  type: string
+                  enum:
+                    - ACTIVE
+                    - INACTIVE
+                    - SUSPENDED
+  /procurement/suppliers/{id}/users/{userId}:
+    put:
+      tags:
+        - Procurement
+      operationId: procurementPutProcurementSuppliersIdUsersUserid
+      description: Explicitly link an active supplier USER to a supplier COMPANY; requires users.update.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /procurement/suppliers/{id}/pricing-history:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementSuppliersIdPricingHistory
+      description: >-
+        Recorded quotation pricing, not supplier-material contracts. Decimal values may be strings. Optional
+        start_date/end_date are inclusive quotation-created dates.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date
+  /procurement/requisitions:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementRequisitions
+      description: >-
+        Workspace aliases SUBMITTED to PENDING_APPROVAL and returns enriched lines. Plain GET preserves teammate
+        raw array. Both enforce project AND site grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: view
+          in: query
+          schema:
+            type: string
+            enum:
+              - workspace
+          description: workspace returns data.rows; omitted returns legacy data array.
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementRequisitions
+      description: >-
+        Presence of required_by_date selects immediate workspace submission; omission selects legacy DRAFT.
+        Existing database statuses remain unchanged.
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: 'Dated: data.row enriched record. Undated: data record with items.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  properties:
+                    project_id:
+                      type: string
+                      format: uuid
+                    site_id:
+                      type: string
+                      format: uuid
+                    items:
+                      type: array
+                      minItems: 1
+                      maxItems: 200
+                      items:
+                        type: object
+                        additionalProperties: false
+                        properties:
+                          material_id:
+                            type: string
+                            format: uuid
+                          quantity:
+                            type: number
+                            exclusiveMinimum: true
+                            minimum: 0
+                          estimated_unit_price:
+                            type: number
+                            minimum: 0
+                            multipleOf: 0.01
+                            exclusiveMinimum: true
+                        required:
+                          - material_id
+                          - quantity
+                          - estimated_unit_price
+                  required:
+                    - project_id
+                    - site_id
+                    - items
+                - type: object
+                  additionalProperties: false
+                  properties:
+                    project_id:
+                      type: string
+                      format: uuid
+                    site_id:
+                      type: string
+                      format: uuid
+                    items:
+                      type: array
+                      minItems: 1
+                      maxItems: 200
+                      items:
+                        type: object
+                        additionalProperties: false
+                        properties:
+                          material_id:
+                            type: string
+                            format: uuid
+                          quantity:
+                            type: number
+                            exclusiveMinimum: true
+                            minimum: 0
+                          estimated_unit_price:
+                            type: number
+                            minimum: 0
+                            multipleOf: 0.01
+                            exclusiveMinimum: true
+                        required:
+                          - material_id
+                          - quantity
+                          - estimated_unit_price
+                    required_by_date:
+                      type: string
+                      format: date
+                    notes:
+                      type: string
+                      nullable: true
+                      maxLength: 4000
+                  required:
+                    - project_id
+                    - site_id
+                    - items
+                    - required_by_date
+  /procurement/requisitions/{id}/submit:
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementRequisitionsIdSubmit
+      description: >-
+        Submit own draft. Legacy mode uses global policy on decision; assigned cutover is explicit, never
+        inferred from table existence.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data updated record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+  /procurement/requisitions/{id}/decisions:
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementRequisitionsIdDecisions
+      description: >-
+        Legacy response preserved. Existing assigned requests must use the independent assigned reviewer; dated
+        requests without a reviewed assignment fail closed.
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Success envelope with data decision record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                decision:
+                  type: string
+                  enum:
+                    - APPROVED
+                    - REJECTED
+                reason:
+                  type: string
+                  minLength: 1
+              required:
+                - decision
+                - reason
+  /procurement/requisitions/{id}/history:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementRequisitionsIdHistory
+      description: Immutable legacy policy-version and decision history.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data decision array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+  /procurement/approval-policies:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementApprovalPolicies
+      description: workspace reads project assignments; omitted reads immutable legacy bigint policy versions.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: view
+          in: query
+          schema:
+            type: string
+            enum:
+              - workspace
+          description: workspace returns data.rows; omitted returns legacy data array.
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementApprovalPolicies
+      description: Append legacy policy version; never overwrite history.
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Success envelope with data legacy policy record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                max_amount:
+                  type: number
+                  minimum: 0
+                  multipleOf: 0.01
+                  exclusiveMinimum: true
+              required:
+                - max_amount
+    put:
+      tags:
+        - Procurement
+      operationId: procurementPutProcurementApprovalPolicies
+      description: Project/kind named reviewer assignment; physical ERD mapping and legacy cutover pending team approval.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                project_id:
+                  type: string
+                  format: uuid
+                approver_id:
+                  type: string
+                  format: uuid
+                kind:
+                  type: string
+                  enum:
+                    - REQUISITION
+                    - PURCHASE_ORDER
+                max_amount:
+                  type: number
+                  minimum: 0
+                  multipleOf: 0.01
+                  exclusiveMinimum: true
+                is_active:
+                  type: boolean
+                  default: true
+              required:
+                - project_id
+                - approver_id
+                - kind
+                - max_amount
+  /procurement/approvals/queue:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementApprovalsQueue
+      description: >-
+        Assigned/scope-filtered records. Supplier portals derive company identity only from supplier_users
+        mapping. Buyer records retain project/site grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+  /procurement/purchase-order-approvals/queue:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementPurchaseOrderApprovalsQueue
+      description: >-
+        Assigned/scope-filtered records. Supplier portals derive company identity only from supplier_users
+        mapping. Buyer records retain project/site grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+  /procurement/materials:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementMaterials
+      description: >-
+        Assigned/scope-filtered records. Supplier portals derive company identity only from supplier_users
+        mapping. Buyer records retain project/site grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+  /procurement/reviewers:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementReviewers
+      description: >-
+        Assigned/scope-filtered records. Supplier portals derive company identity only from supplier_users
+        mapping. Buyer records retain project/site grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+  /procurement/rfqs:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementRfqs
+      description: >-
+        Assigned/scope-filtered records. Supplier portals derive company identity only from supplier_users
+        mapping. Buyer records retain project/site grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementRfqs
+      description: Invite active supplier companies for an approved requisition.
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Success envelope with data.row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                requisition_id:
+                  type: string
+                  format: uuid
+                due_date:
+                  type: string
+                  format: date
+                supplier_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+              required:
+                - requisition_id
+                - due_date
+                - supplier_ids
+  /procurement/quotations:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementQuotations
+      description: >-
+        Assigned/scope-filtered records. Supplier portals derive company identity only from supplier_users
+        mapping. Buyer records retain project/site grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+  /procurement/purchase-orders:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementPurchaseOrders
+      description: >-
+        Assigned/scope-filtered records. Supplier portals derive company identity only from supplier_users
+        mapping. Buyer records retain project/site grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementPurchaseOrders
+      description: >-
+        Eligible quotation and independent policy required. Pending orders reserve quantities; order starts
+        PENDING_APPROVAL and becomes OPEN after approval.
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Success envelope with data.row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                quotation_id:
+                  type: string
+                  format: uuid
+                reference_no:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+              required:
+                - quotation_id
+                - reference_no
+  /procurement/supplier/rfqs:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementSupplierRfqs
+      description: >-
+        Assigned/scope-filtered records. Supplier portals derive company identity only from supplier_users
+        mapping. Buyer records retain project/site grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+  /procurement/supplier/quotations:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementSupplierQuotations
+      description: >-
+        Assigned/scope-filtered records. Supplier portals derive company identity only from supplier_users
+        mapping. Buyer records retain project/site grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementSupplierQuotations
+      description: Linked invited supplier only. Quote every requested line with its exact quantity.
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Success envelope with data.row.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                rfq_id:
+                  type: string
+                  format: uuid
+                valid_until:
+                  type: string
+                  format: date
+                lead_time_days:
+                  type: integer
+                  minimum: 0
+                  maximum: 3650
+                delivery_terms:
+                  type: string
+                  maxLength: 2000
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      requisition_item_id:
+                        type: string
+                        format: uuid
+                      quantity:
+                        type: number
+                        minimum: 0
+                        exclusiveMinimum: true
+                      unit_price:
+                        type: number
+                        minimum: 0
+                        multipleOf: 0.01
+                    required:
+                      - requisition_item_id
+                      - quantity
+                      - unit_price
+              required:
+                - rfq_id
+                - valid_until
+                - lead_time_days
+                - items
+  /procurement/supplier/purchase-orders:
+    get:
+      tags:
+        - Procurement
+      operationId: procurementGetProcurementSupplierPurchaseOrders
+      description: >-
+        Assigned/scope-filtered records. Supplier portals derive company identity only from supplier_users
+        mapping. Buyer records retain project/site grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+  /procurement/approvals/{id}/approve:
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementApprovalsIdApprove
+      description: Independent assigned reviewer only. Rejection needs nonblank comments. One immutable action per request.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                comments:
+                  type: string
+                  nullable: true
+                  maxLength: 4000
+  /procurement/approvals/{id}/reject:
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementApprovalsIdReject
+      description: Independent assigned reviewer only. Rejection needs nonblank comments. One immutable action per request.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                comments:
+                  type: string
+                  nullable: true
+                  maxLength: 4000
+  /procurement/purchase-order-approvals/{id}/approve:
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementPurchaseOrderApprovalsIdApprove
+      description: Independent assigned reviewer only. Rejection needs nonblank comments. One immutable action per request.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                comments:
+                  type: string
+                  nullable: true
+                  maxLength: 4000
+  /procurement/purchase-order-approvals/{id}/reject:
+    post:
+      tags:
+        - Procurement
+      operationId: procurementPostProcurementPurchaseOrderApprovalsIdReject
+      description: Independent assigned reviewer only. Rejection needs nonblank comments. One immutable action per request.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope with data null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          description: Unavailable or schema not reconciled
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                comments:
+                  type: string
+                  nullable: true
+                  maxLength: 4000
 
 components:
   securitySchemes:
