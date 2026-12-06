@@ -53,3 +53,7 @@ _to_delete/
 
 # Test reports (CI uploads them as artifacts)
 test-results/
+
+# Local testing evidence and analysis caches
+/artifacts/
+.ruff_cache/

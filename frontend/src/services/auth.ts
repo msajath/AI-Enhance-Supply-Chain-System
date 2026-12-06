@@ -16,7 +16,7 @@ export interface AuthUser {
   dashboard?: string;
 }
 
-export async function login(credentials: { email: string; password: string }): Promise<AuthUser> {
+export async function login(credentials: { email: string; password: string; role?: (typeof roleCatalog)[number]['code'] }): Promise<AuthUser> {
   const response = await apiClient.post('/api/v1/auth/login', credentials, { withCredentials: true });
   const user=parseUser(response.data);
   startSession();
@@ -59,7 +59,7 @@ export function loginErrorMessage(error: unknown): string {
   return 'Sign-in service is unavailable. Please try again later.';
 }
 
-export type RequestedRole = 'WAREHOUSE_MANAGER' | 'FLEET_MANAGER' | 'DRIVER';
+export type RequestedRole = Exclude<(typeof roleCatalog)[number]['code'], 'ADMIN'>;
 
 /** Sends a request for a new account. An administrator must approve it before anyone can sign in. */
 export async function requestAccess(request: { fullName: string; email: string; organizationCode: string; requestedRole: RequestedRole; password: string }): Promise<void> {

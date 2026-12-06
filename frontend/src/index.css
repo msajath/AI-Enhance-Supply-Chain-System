@@ -277,11 +277,11 @@ button { cursor: pointer; }
 .field { display: grid; gap: 6px; }
 .field label { font-size: 13.5px; font-weight: 600; }
 .field-row { display: flex; justify-content: space-between; align-items: baseline; }
-.field input, .input-with-action {
+.field input, .field select, .input-with-action {
   height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--rule); border-radius: var(--r-control);
   background: var(--paper); font-size: 15px; outline: 0;
 }
-.field input:focus, .input-with-action:focus-within { border-color: var(--graphite); box-shadow: 0 0 0 3px var(--rule-soft); }
+.field input:focus, .field select:focus, .input-with-action:focus-within { border-color: var(--graphite); box-shadow: 0 0 0 3px var(--rule-soft); }
 .field input[aria-invalid='true'] { border-color: var(--danger); }
 .field input::placeholder { color: var(--steel-light); }
 .input-with-action { display: flex; align-items: center; padding: 0 4px 0 12px; }

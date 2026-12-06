@@ -4,6 +4,7 @@ import session from 'express-session';
 import { compareSync } from 'bcryptjs';
 import { pool } from '../src/config/database';
 import { createApp } from '../src/app';
+import { ROLES } from '../src/auth/permissions';
 
 // Public "Request an account" form: POST /api/v1/auth/access-requests
 const query = vi.spyOn(pool, 'query');
@@ -16,6 +17,7 @@ beforeEach(() => { query.mockReset(); });
 describe('access requests from the sign-in page', () => {
   it.each([
     ['an Admin role', { ...valid, requestedRole: 'ADMIN' }],
+    ['an unknown role', { ...valid, requestedRole: 'SUPERUSER' }],
     ['a short password', { ...valid, password: 'short' }],
     ['a bad email', { ...valid, email: 'not-an-email' }],
     ['a missing company code', { ...valid, organizationCode: '' }],
@@ -43,11 +45,12 @@ describe('access requests from the sign-in page', () => {
     expect(compareSync(valid.password, hash)).toBe(true);
   });
 
-  it('accepts Driver requests', async () => {
+  it.each(ROLES.filter(role => role !== 'ADMIN'))('accepts a pending %s request without creating a user', async role => {
     query.mockResolvedValueOnce(response([{ id: 'org-1' }])).mockResolvedValueOnce(response([])).mockResolvedValueOnce(response([{ id: 'req-2' }])).mockResolvedValueOnce(response([]));
-    const res = await send({ ...valid, requestedRole: 'DRIVER' });
+    const res = await send({ ...valid, requestedRole: role });
     expect(res.status).toBe(202);
-    expect((query.mock.calls[2] as unknown as [string, unknown[]])[1][3]).toBe('DRIVER');
+    expect((query.mock.calls[2] as unknown as [string, unknown[]])[1][3]).toBe(role);
+    expect(query.mock.calls.some(([sql]) => /INSERT INTO users/i.test(String(sql)))).toBe(false);
   });
 
   it('tells the person when the company code is wrong, and saves nothing', async () => {

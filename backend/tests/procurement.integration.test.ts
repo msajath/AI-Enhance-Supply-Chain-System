@@ -6,10 +6,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { pool } from '../src/config/database';
 import { env } from '../src/config/env';
+import { assertProcurementTestSettings, assertProcurementTestIdentity } from './helpers/procurementDatabaseGuard';
 
 describe.skipIf(process.env.PROCUREMENT_INTEGRATION !== '1')(
   'Sprint 2 procurement against PostgreSQL',
   () => {
+    if(process.env.PROCUREMENT_INTEGRATION === '1') assertProcurementTestSettings(process.env,env.DB_NAME);
     const app = createApp(new session.MemoryStore());
     const org = randomUUID(),
       project = randomUUID(),
@@ -40,8 +42,8 @@ describe.skipIf(process.env.PROCUREMENT_INTEGRATION !== '1')(
       return body === undefined ? test : test.send(body);
     }
     beforeAll(async () => {
-      if (env.DB_NAME !== 'qorvenz_procurement_test')
-        throw Error('Use a disposable qorvenz_procurement_test database.');
+      assertProcurementTestSettings(process.env,env.DB_NAME);
+      await assertProcurementTestIdentity(pool);
       await pool.query(
         "INSERT INTO organizations (id,code,name) VALUES ($1,$2,'Procurement test')",
         [org, org]

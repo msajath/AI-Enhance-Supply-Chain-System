@@ -26,6 +26,16 @@ async function fill() {
 }
 function submit() { fireEvent.submit(screen.getByRole('button', { name: 'Sign in' }).closest('form')!); }
 describe('login', () => {
+  it('lists every role and sends the selected portal for backend verification', async () => {
+    post.mockResolvedValue({ data: { success: true, data: { user } } });
+    await renderLogin();
+    const selector = screen.getByRole('combobox', { name: 'Workspace role' });
+    expect(Array.from((selector as HTMLSelectElement).options).map(option => option.value)).toEqual(['', ...roleCatalog.map(role => role.code)]);
+    await userEvent.selectOptions(selector, 'FLEET_MANAGER');
+    await fill(); submit();
+    await screen.findByRole('heading', { name: /Good (morning|afternoon|evening), Test/ });
+    expect(post).toHaveBeenCalledWith('/api/v1/auth/login', { email: user.email, password: 'entered-secret', role: 'FLEET_MANAGER' }, { withCredentials: true });
+  });
   it('renders branding and accessible fields without demo credentials or role assignment', async () => {
     await renderLogin();
     expect(screen.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible();
@@ -216,11 +226,11 @@ describe('request an account', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Request an account' }));
     await screen.findByRole('heading', { name: 'Request an account' });
   }
-  it('offers warehouse manager, fleet manager and driver, never Admin', async () => {
+  it('offers every non-admin role from the role catalog', async () => {
     await openRequest();
     const roles = screen.getAllByRole('radio').map(r => (r as HTMLInputElement).value);
-    expect(roles).toEqual(['WAREHOUSE_MANAGER', 'FLEET_MANAGER', 'DRIVER']);
-    expect(screen.queryByText(/^Admin/)).not.toBeInTheDocument();
+    expect(roles).toEqual(roleCatalog.filter(role => role.code !== 'ADMIN').map(role => role.code));
+    expect(screen.queryByText(/^Admin$/)).not.toBeInTheDocument();
   });
   it('validates before sending anything', async () => {
     await openRequest();
@@ -241,12 +251,12 @@ describe('request an account', () => {
     await keyboard.type(screen.getByLabelText('Full name'), 'New Person');
     await keyboard.type(screen.getByLabelText('Work email'), 'new@example.com');
     await keyboard.type(screen.getByLabelText('Company code'), 'QOR-HQ-01');
-    await keyboard.click(screen.getByRole('radio', { name: /Driver/ }));
+    await keyboard.click(screen.getByRole('radio', { name: /Procurement officer/ }));
     await keyboard.type(screen.getByLabelText('Password'), 'long-enough-password');
     await keyboard.type(screen.getByLabelText('Confirm password'), 'long-enough-password');
     fireEvent.submit(screen.getByRole('button', { name: 'Send request' }).closest('form')!);
     await screen.findByRole('heading', { name: 'Request sent' });
-    expect(post).toHaveBeenCalledWith('/api/v1/auth/access-requests', { fullName: 'New Person', email: 'new@example.com', organizationCode: 'QOR-HQ-01', requestedRole: 'DRIVER', password: 'long-enough-password' }, { withCredentials: true });
+    expect(post).toHaveBeenCalledWith('/api/v1/auth/access-requests', { fullName: 'New Person', email: 'new@example.com', organizationCode: 'QOR-HQ-01', requestedRole: 'PROCUREMENT_OFFICER', password: 'long-enough-password' }, { withCredentials: true });
     await userEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
     await screen.findByRole('heading', { name: 'Sign in to your workspace' });
   });
