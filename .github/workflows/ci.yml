@@ -23,7 +23,7 @@ jobs:
         env:
           POSTGRES_USER: qorvenz_user
           POSTGRES_PASSWORD: qorvenz_dev_secret_2026
-          POSTGRES_DB: qorvenz_db
+          POSTGRES_DB: qorvenz_verification_test
         ports:
           - 5432:5432
         options: >-
@@ -39,7 +39,8 @@ jobs:
       DB_PORT: 5432
       DB_USER: qorvenz_user
       DB_PASSWORD: qorvenz_dev_secret_2026
-      DB_NAME: qorvenz_db
+      # Real scope tests permit only this disposable verification database.
+      DB_NAME: qorvenz_verification_test
       DB_SSL: false
       JWT_SECRET: qorvenz_ci_test_jwt_secret_key_1234567890_abcdef
       SESSION_SECRET: qorvenz_ci_session_secret_key_min_32_chars_long
@@ -78,7 +79,9 @@ jobs:
         run: npm run db:seed && npm run db:seed
 
       - name: Verify Schema Constraints (002)
-        run: psql "postgresql://qorvenz_user:qorvenz_dev_secret_2026@localhost:5432/qorvenz_db" -v ON_ERROR_STOP=1 -f database/tests/002_core_org_structure.test.sql
+        env:
+          PGPASSWORD: ${{ env.DB_PASSWORD }}
+        run: psql --host="$DB_HOST" --port="$DB_PORT" --username="$DB_USER" --dbname="$DB_NAME" -v ON_ERROR_STOP=1 -f database/tests/002_core_org_structure.test.sql
 
       - name: Run API Tests (incl. real-PostgreSQL scope tests)
         env:
