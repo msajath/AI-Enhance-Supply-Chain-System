@@ -139,9 +139,19 @@ paths:
                   type: string
                 requestedRole:
                   type: string
+                  description: Requires administrator approval. Admin accounts are provisioned separately.
                   enum:
                     - WAREHOUSE_MANAGER
                     - FLEET_MANAGER
+                    - SUPPLY_CHAIN_MANAGER
+                    - PROCUREMENT_OFFICER
+                    - LOGISTICS_COORDINATOR
+                    - PROJECT_MANAGER
+                    - SITE_STOREKEEPER
+                    - FINANCE_OFFICER
+                    - DRIVER_OPERATOR
+                    - SUPPLIER_USER
+                    - AUDITOR
                     - DRIVER
                 password:
                   type: string

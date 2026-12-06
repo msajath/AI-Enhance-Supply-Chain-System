@@ -5,6 +5,7 @@ import { Brand } from '../components/Brand';
 import Icon from '../components/Icon';
 import { OperationsScene } from '../components/OperationsScene';
 import demoRoles from '../demoRoles.json';
+import { roleCatalog } from '../services/roles';
 
 type Theme = 'light' | 'dark';
 
@@ -43,6 +44,7 @@ export default function LoginPage({ onSignIn, sessionError, email, setEmail, the
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [requesting, setRequesting] = useState(false);
+  const [selectedPortal, setSelectedPortal] = useState<(typeof roleCatalog)[number]['code'] | ''>('');
   const [loginError, setLoginError] = useState('');
   const [errors, setErrors] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
@@ -50,6 +52,7 @@ export default function LoginPage({ onSignIn, sessionError, email, setEmail, the
 
   const fillDemoAccount = (account: (typeof DEMO_ACCOUNTS)[number]) => {
     setEmail(account.email);
+    setSelectedPortal('');
     setPassword(account.password);
     // No password in .env for this account: let the person type it.
     if (!account.password) window.setTimeout(() => document.getElementById('login-password')?.focus(), 0);
@@ -72,7 +75,7 @@ export default function LoginPage({ onSignIn, sessionError, email, setEmail, the
     }
     submitting.current = true;
     setLoading(true);
-    const credentials = { email: email.trim(), password };
+    const credentials = { email: email.trim(), password, ...(selectedPortal ? { role: selectedPortal } : {}) };
     setPassword('');
     try { onSignIn(await login(credentials)); }
     catch (error) { setLoginError(loginErrorMessage(error)); }
@@ -112,6 +115,14 @@ export default function LoginPage({ onSignIn, sessionError, email, setEmail, the
     {sessionError && <p className="form-error" role="status">{sessionError}</p>}
     <form className="auth-form" noValidate onSubmit={submit} aria-busy={loading}>
       <div className="field">
+        <label htmlFor="login-role">Workspace role</label>
+        <select id="login-role" disabled={loading} value={selectedPortal} onChange={event => setSelectedPortal(event.target.value as typeof selectedPortal)}>
+          <option value="">Use my assigned role</option>
+          {roleCatalog.map(role => <option key={role.code} value={role.code}>{role.label}{role.code === 'DRIVER' ? ' (legacy)' : ''}</option>)}
+        </select>
+        <small className="field-hint">Your account must already have the selected role.</small>
+      </div>
+      <div className="field">
         <label htmlFor="login-email">Work email</label>
         <input id="login-email" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} disabled={loading} type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com"/>
         {errors.email && <p id="email-error" className="field-error" role="alert">{errors.email}</p>}
@@ -136,11 +147,12 @@ export default function LoginPage({ onSignIn, sessionError, email, setEmail, the
   </AuthLayout>;
 }
 
-const ROLE_OPTIONS: { value: RequestedRole; label: string; note: string; icon: 'box' | 'truck' | 'route' }[] = [
-  { value: 'WAREHOUSE_MANAGER', label: 'Warehouse manager', note: 'Stock & stores', icon: 'box' },
-  { value: 'FLEET_MANAGER', label: 'Fleet manager', note: 'Vehicles & drivers', icon: 'truck' },
-  { value: 'DRIVER', label: 'Driver', note: 'My trips', icon: 'route' },
-];
+const ROLE_OPTIONS = roleCatalog.filter(role => role.code !== 'ADMIN').map(role => ({
+  value: role.code,
+  label: role.code === 'DRIVER' ? 'Driver (legacy)' : role.label,
+  note: 'Administrator approval required',
+  icon: 'route' as const,
+}));
 
 type RequestField = 'fullName' | 'email' | 'organizationCode' | 'password' | 'confirm';
 

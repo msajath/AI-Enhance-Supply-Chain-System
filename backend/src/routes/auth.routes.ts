@@ -29,7 +29,7 @@ const accessRequestSchema = z.object({
   email: z.string().trim().email().max(255).transform(value => value.toLowerCase()),
   organizationCode: z.string().trim().min(1).max(50),
   // Admin accounts can never be requested from the public form.
-  requestedRole: z.enum(['WAREHOUSE_MANAGER', 'FLEET_MANAGER', 'DRIVER']),
+  requestedRole: roleCodeSchema.refine(role => role !== 'ADMIN', 'Admin accounts must be provisioned by an administrator.'),
   password: z.string().min(12).max(72).refine(value => Buffer.byteLength(value, 'utf8') <= 72),
 }).strict();
 const jwtSignOptions: SignOptions = {
