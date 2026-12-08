@@ -73,7 +73,7 @@ for(const prefix of ['logistics','project','site','fleet','driver']) nav[prefix]
 for(const prefix of ['admin','management','finance']) nav[prefix].push({path:`/${prefix}/costs`,label:'Project costs'});
 for(const prefix of ['management','warehouse','fleet','site','auditor']) nav[prefix].push({path:`/${prefix}/operations`,label:'Operational reports'});
 for(const prefix of ['admin','auditor']) nav[prefix].push({path:`/${prefix}/audit-report`,label:'Audit reports'});
-resources['procurement/supplier-register']={title:'Supplier registry',description:'Maintain vetted company suppliers. Suspending a supplier blocks new quotations and orders.',path:'procurement/suppliers',fields:[f('code','Supplier code'),f('name','Company name'),f('contact_person','Contact person'),f('email','Email',{type:'email'}),f('phone','Phone'),f('address','Address',{optional:true}),status(['ACTIVE','INACTIVE','SUSPENDED'])],columns:['code','name','contact_person','email','status'],create:true,edit:true};
+resources['procurement/supplier-register']={title:'Supplier registry',description:'Add and edit suppliers. New suppliers need approval before they can quote. Change their status under Suppliers.',path:'procurement/suppliers',fields:[f('code','Supplier code'),f('name','Company name'),f('contact_person','Contact person'),f('email','Email',{type:'email'}),f('phone','Phone'),f('address','Address',{optional:true})],columns:['code','name','contact_person','email','status'],create:true,edit:true};
 nav.procurement.push({path:'/procurement/supplier-register',label:'Manage suppliers'});
 nav.auditor.push({path:'/auditor/audit',label:'Audit logs'});
 export function navigationPermission(path:string):string {

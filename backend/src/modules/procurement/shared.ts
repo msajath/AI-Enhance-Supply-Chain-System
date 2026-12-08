@@ -12,7 +12,16 @@ export const quantity = z.number().finite().positive().max(999999999).multipleOf
 export const price = z.number().finite().min(0).max(999999999).multipleOf(0.01);
 export const requisitionSchema = z.object({project_id:uuid,site_id:uuid, required_by_date:calendarDate, notes:z.string().max(4000).nullable().optional(), items:z.array(z.object({material_id:uuid,quantity,estimated_unit_price:price.positive()}).strict()).min(1).max(100)}).strict().refine(v=>new Set(v.items.map(i=>i.material_id)).size===v.items.length, 'Use one line per material');
 export const decisionSchema = z.object({comments:z.string().trim().max(4000).nullable().optional()}).strict();
-export const supplierSchema = z.object({code:text,name:text,contact_person:text,email:z.string().trim().email().max(255),phone:text,address:z.string().max(2000).nullable().optional(),status:z.enum(['ACTIVE','INACTIVE','SUSPENDED']).default('ACTIVE')}).strict();
+export const supplierSchema = z.object({code:text,name:text,contact_person:text,email:z.string().trim().email().max(255),phone:text,address:z.string().max(2000).nullable().optional()}).strict();
+/** Status changes only through these actions. ACTIVE means approved. */
+export const supplierActions = {
+ approve:    { from:['PENDING'],              to:'ACTIVE',    permission:'supplier.approve', needsReason:false },
+ reject:     { from:['PENDING'],              to:'REJECTED',  permission:'supplier.approve', needsReason:true  },
+ suspend:    { from:['ACTIVE'],               to:'SUSPENDED', permission:'supplier.approve', needsReason:true  },
+ reactivate: { from:['SUSPENDED','INACTIVE'], to:'ACTIVE',    permission:'supplier.approve', needsReason:false },
+ deactivate: { from:['ACTIVE','SUSPENDED'],   to:'INACTIVE',  permission:'supplier.manage',  needsReason:true  },
+ resubmit:   { from:['REJECTED'],             to:'PENDING',   permission:'supplier.manage',  needsReason:false },
+} as const;
 export const quotationSchema = z.object({rfq_id:uuid,valid_until:calendarDate,lead_time_days:z.number().int().min(0).max(3650),delivery_terms:z.string().max(2000).optional(),items:z.array(z.object({requisition_item_id:uuid,quantity,unit_price:price}).strict()).min(1).max(100)}).strict().refine(v=>new Set(v.items.map(i=>i.requisition_item_id)).size===v.items.length,'Duplicate quotation lines');
 export const reference = (prefix:string) => `${prefix}-${randomUUID()}`;
 /** Buyer views retain the teammate's explicit project AND site grants. Supplier portals use invitation ownership separately. */

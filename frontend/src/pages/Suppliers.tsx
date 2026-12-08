@@ -1,14 +1,80 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Modal } from './Management';
 import {
   fetchSuppliers,
   fetchPricingHistory,
+  fetchSupplierHistory,
+  changeSupplierStatus,
+  type SupplierStatusChange,
   procurementErrorMessage,
   type Supplier,
   type PricingHistoryRecord,
 } from '../services/procurement';
 import { StatusPill, EmptyState, ErrorState, LoadingRows } from './orgShared';
 
-export function SuppliersPage({ canViewPricing = true }: { canViewPricing?: boolean }) {
+type StatusAction = { name: string; label: string; by: 'approver' | 'manager'; needsReason?: boolean };
+
+// Mirrors supplierActions in the backend, which enforces these rules.
+const SUSPENDED_ACTIONS: StatusAction[] = [
+  { name: 'reactivate', label: 'Reactivate', by: 'approver' },
+  { name: 'deactivate', label: 'Deactivate', by: 'manager', needsReason: true },
+];
+const STATUS_ACTIONS: Record<Supplier['status'], StatusAction[]> = {
+  PENDING: [
+    { name: 'approve', label: 'Approve', by: 'approver' },
+    { name: 'reject', label: 'Reject', by: 'approver', needsReason: true },
+  ],
+  ACTIVE: [
+    { name: 'suspend', label: 'Suspend', by: 'approver', needsReason: true },
+    { name: 'deactivate', label: 'Deactivate', by: 'manager', needsReason: true },
+  ],
+  SUSPENDED: SUSPENDED_ACTIONS,
+  INACTIVE: SUSPENDED_ACTIONS.slice(0, 1),
+  REJECTED: [{ name: 'resubmit', label: 'Resubmit', by: 'manager' }],
+};
+
+export function SuppliersPage({ canViewPricing = true, canApprove = false, canManage = false }: { canViewPricing?: boolean; canApprove?: boolean; canManage?: boolean }) {
+  // Approval actions and status history
+  const [change, setChange] = useState<{ supplier: Supplier; action: StatusAction } | null>(null);
+  const [reason, setReason] = useState('');
+  const [changeError, setChangeError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [history, setHistory] = useState<{ supplier: Supplier; rows: SupplierStatusChange[] | null; error: string } | null>(null);
+
+  const openChange = (supplier: Supplier, action: StatusAction) => {
+    setReason('');
+    setChangeError('');
+    setMessage('');
+    setChange({ supplier, action });
+  };
+
+  const confirmChange = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!change || saving) return;
+    setSaving(true);
+    setChangeError('');
+    try {
+      await changeSupplierStatus(change.supplier.id, change.action.name, reason.trim());
+      setChange(null);
+      setMessage(`${change.action.label} saved for ${change.supplier.name}.`);
+      setAttempt((n) => n + 1);
+    } catch (err) {
+      setChangeError(procurementErrorMessage(err, 'supplier records'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openHistory = (supplier: Supplier) => {
+    const show = (rows: SupplierStatusChange[] | null, error = '') =>
+      setHistory((open) => (open?.supplier.id === supplier.id ? { supplier, rows, error } : open));
+    setHistory({ supplier, rows: null, error: '' });
+    fetchSupplierHistory(supplier.id)
+      .then((rows) => show(rows))
+      .catch((err) => show(null, procurementErrorMessage(err, 'supplier history')));
+  };
+
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -117,6 +183,8 @@ export function SuppliersPage({ canViewPricing = true }: { canViewPricing?: bool
         </div>
       </div>
 
+      {message && <p className="manage-success" role="status">{message}</p>}
+
       <div className="panel">
         <div className="manage-toolbar">
           <label className="manage-search">
@@ -139,7 +207,9 @@ export function SuppliersPage({ canViewPricing = true }: { canViewPricing?: bool
               disabled={loading}
             >
               <option value="">All Statuses</option>
+              <option value="PENDING">PENDING</option>
               <option value="ACTIVE">ACTIVE</option>
+              <option value="REJECTED">REJECTED</option>
               <option value="INACTIVE">INACTIVE</option>
               <option value="SUSPENDED">SUSPENDED</option>
             </select>
@@ -237,6 +307,27 @@ export function SuppliersPage({ canViewPricing = true }: { canViewPricing?: bool
                       >
                         Pricing History
                       </button>
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => openHistory(supplier)}
+                        aria-label={`View status history for ${supplier.name}`}
+                      >
+                        History
+                      </button>
+                      {STATUS_ACTIONS[supplier.status]
+                        .filter((action) => (action.by === 'approver' ? canApprove : canManage))
+                        .map((action) => (
+                          <button
+                            key={action.name}
+                            type="button"
+                            className="text-button"
+                            onClick={() => openChange(supplier, action)}
+                            aria-label={`${action.label} ${supplier.name}`}
+                          >
+                            {action.label}
+                          </button>
+                        ))}
                     </td>
                   </tr>
                 ))}
@@ -245,6 +336,65 @@ export function SuppliersPage({ canViewPricing = true }: { canViewPricing?: bool
           </div>
         )}
       </div>
+
+      {change && (
+        <Modal title={`${change.action.label} supplier`} onClose={() => { if (!saving) setChange(null); }}>
+          <form onSubmit={confirmChange}>
+            <p className="manage-help">
+              {change.action.label} <strong>{change.supplier.name}</strong>? This is recorded in the supplier&apos;s history.
+            </p>
+            <label className="manage-field">
+              <span>Reason{change.action.needsReason ? ' *' : ' (optional)'}</span>
+              <textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                required={change.action.needsReason}
+                maxLength={2000}
+              />
+            </label>
+            {changeError && <p className="manage-error" role="alert">{changeError}</p>}
+            <div className="dialog-footer">
+              <button type="button" className="button button-outline" disabled={saving} onClick={() => setChange(null)}>Cancel</button>
+              <button
+                className="button button-primary"
+                disabled={saving || (change.action.needsReason && !reason.trim())}
+              >
+                {saving ? 'Saving...' : `Confirm ${change.action.name}`}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {history && (
+        <Modal title={`Status history: ${history.supplier.name}`} onClose={() => setHistory(null)}>
+          {history.error ? (
+            <p className="manage-error" role="alert">{history.error}</p>
+          ) : !history.rows ? (
+            <p role="status">Loading history...</p>
+          ) : !history.rows.length ? (
+            <p>No status changes yet.</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="manage-table">
+                <thead>
+                  <tr><th>Date</th><th>Change</th><th>By</th><th>Reason</th></tr>
+                </thead>
+                <tbody>
+                  {history.rows.map((row) => (
+                    <tr key={row.id}>
+                      <td data-label="Date">{new Date(row.created_at).toLocaleString()}</td>
+                      <td data-label="Change">{row.from_status} to {row.to_status}</td>
+                      <td data-label="By">{row.actor}</td>
+                      <td data-label="Reason">{row.reason ?? '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Modal>
+      )}
 
       {selectedSupplier && (
         <div className="scrim" onClick={() => setSelectedSupplier(null)} role="presentation">
