@@ -36,7 +36,7 @@ export const resources:Record<string,Resource>={
  'warehouse/movements':{title:'Movement history',description:'Append-only transaction history. Counts and adjustments record before/after quantities and the actor.',path:'warehouse/movements',fields:[],columns:['material_name','warehouse_name','kind','reference','quantity_change','quarantine_change','before_quantity','after_quantity','actor','created_at']},
 };
 export const nav:Record<string,{path:string;label:string}[]>={
- admin:[['dashboard','Overview'],['organizations','Companies & Departments'],['users','Users'],['requests','Access requests'],['roles','Roles & Permissions'],['projects','Projects'],['sites','Sites'],['warehouses','Warehouses'],['materials','Materials Catalog'],['suppliers','Suppliers'],['requisitions','Requisitions & Approvals'],['audit','Audit Logs'],['settings','Settings']].map(([p,label])=>({path:'/admin/'+p,label})),
+ admin:[['dashboard','Overview'],['organizations','Company & Departments'],['users','Users'],['requests','Access requests'],['roles','Roles & Permissions'],['projects','Projects'],['sites','Sites'],['warehouses','Warehouses'],['materials','Materials Catalog'],['suppliers','Suppliers'],['requisitions','Requisitions & Approvals'],['audit','Audit Logs'],['settings','Settings']].map(([p,label])=>({path:'/admin/'+p,label})),
  fleet:[['dashboard','Fleet Overview'],['vehicles','Vehicles'],['drivers','Drivers'],['assignments','Assignments'],['equipment','Equipment'],['maintenance','Maintenance'],['fuel','Fuel Records'],['reports','Fleet Reports']].map(([p,label])=>({path:'/fleet/'+p,label})),
  driver:[['dashboard','My Day'],['assignments','My Trips']].map(([p,label])=>({path:'/driver/'+p,label})),
  warehouse:[['dashboard','Warehouse Overview'],['inventory','Inventory'],['materials','Materials Catalog'],['suppliers','Suppliers'],['requisitions','Requisitions & Approvals'],['receipts','Goods Receiving'],['issues','Stock Issues'],['transfers','Stock Transfers'],['counts','Stock Counts'],['adjustments','Stock Adjustments'],['returns','Returns & Damage'],['reports','Stock Reports'],['movements','Movement History']].map(([p,label])=>({path:'/warehouse/'+p,label})),
@@ -74,7 +74,6 @@ for(const prefix of ['management','warehouse','fleet','site','auditor']) nav[pre
 for(const prefix of ['admin','auditor']) nav[prefix].push({path:`/${prefix}/audit-report`,label:'Audit reports'});
 resources['procurement/supplier-register']={title:'Supplier registry',description:'Maintain vetted company suppliers. Suspending a supplier blocks new quotations and orders.',path:'procurement/suppliers',fields:[f('code','Supplier code'),f('name','Company name'),f('contact_person','Contact person'),f('email','Email',{type:'email'}),f('phone','Phone'),f('address','Address',{optional:true}),status(['ACTIVE','INACTIVE','SUSPENDED'])],columns:['code','name','contact_person','email','status'],create:true,edit:true};
 nav.procurement.push({path:'/procurement/supplier-register',label:'Manage suppliers'});
-nav.admin.splice(6,0,{path:'/admin/departments',label:'Departments'});
 nav.auditor.push({path:'/auditor/audit',label:'Audit logs'});
 export function navigationPermission(path:string):string {
  const [prefix,page]=path.slice(1).split('/');

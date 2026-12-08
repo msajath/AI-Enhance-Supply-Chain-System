@@ -157,7 +157,7 @@ function Shell({ user, theme, toggleTheme, onLogout, onExpired }: { user: AuthUs
     page = <AdminRolesPage currentUserId={user.id} canUpdate={user.permissions?.includes('users.update') ?? false}/>;
   }
   else if (key === 'admin/organizations' && items.some((entry) => entry.path === location.pathname)) {
-    page = <AdminOrganizationPage organization={context.organization}/>;
+    page = <AdminOrganizationPage context={context} onChanged={() => setRevision((v) => v + 1)}/>;
   }
   else if (key === prefix + '/projects' && prefix !== 'admin' && items.some(entry=>entry.path===location.pathname)) page = <ProjectsPage onViewSites={(projectId) => navigate('/'+prefix+'/sites', { state: { projectId } })} canCreate={false}/>;
   else if (key === prefix + '/sites' && prefix !== 'admin' && items.some(entry=>entry.path===location.pathname)) page = <SitesPage key={sitesProject} initialProjectId={sitesProject} canCreate={false}/>;

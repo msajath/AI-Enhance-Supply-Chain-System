@@ -97,3 +97,40 @@ describe('AESCS-36 user role administration',()=>{
  });
  it('rejects a role that does not exist',async()=>expect((await patch('users',{role:'SUPER_ADMIN'})).status).toBe(400));
 });
+describe('AESCS-43 company and department administration',()=>{
+ const department={id,organization_id:org,code:'LOG',name:'Logistics',cost_center_code:null,is_active:true};
+ const send=(method:'post'|'patch',path:string,body:object)=>request(createApp(new session.MemoryStore()))[method]('/api/v1/admin/'+path).auth(token(),{type:'bearer'}).send(body);
+ const input={code:'LOG',name:'Logistics',is_active:true};
+ beforeEach(()=>{tx.mockImplementation(async(sql:string)=>result(/^(SELECT \* FROM departments|INSERT INTO departments|UPDATE departments)/.test(sql)?[department]:sql.startsWith('UPDATE organizations')?[{id:org,name:'Renamed'}]:[]));});
+ it('creates a department in the caller company and records an audit event',async()=>{
+  expect((await send('post','departments',input)).status).toBe(201);
+  const insert=tx.mock.calls.find(([sql])=>String(sql).startsWith('INSERT INTO departments'))!;
+  expect(insert[1]).toContain(org);
+  expect(tx.mock.calls.some(([sql,params])=>String(sql).includes('system_audit_logs')&&params.includes('DEPARTMENTS_CREATED'))).toBe(true);
+ });
+ it('deactivates a department',async()=>{
+  expect((await patch('departments',{is_active:false})).status).toBe(200);
+  expect(tx.mock.calls.find(([sql])=>String(sql).startsWith('UPDATE departments'))![1]).toEqual([id,org,false]);
+ });
+ it('rejects a duplicate department code',async()=>{
+  tx.mockImplementation(async(sql:string)=>{if(sql.startsWith('INSERT INTO departments'))throw Object.assign(new Error('duplicate'),{code:'23505'});return result();});
+  expect((await send('post','departments',input)).status).toBe(409);
+ });
+ it.each([{...input,code:' '},{...input,code:'X'.repeat(51)},{...input,organization_id:id},{code:'LOG'}])('rejects invalid department %j',async body=>expect((await send('post','departments',body)).status).toBe(400));
+ it('returns 404 for a department outside the company',async()=>{
+  tx.mockResolvedValue(result());
+  expect((await patch('departments',{name:'Hidden'})).status).toBe(404);
+ });
+ it('edits only the caller company',async()=>{
+  const body={name:'Renamed',address:'Colombo'};
+  expect((await send('patch','settings/'+id,body)).status).toBe(403);
+  expect(tx).not.toHaveBeenCalled();
+  expect((await send('patch','settings/'+org,body)).status).toBe(200);
+ });
+ it('denies other roles',async()=>{
+  vi.mocked(pool.query).mockResolvedValue(result([{...user,role:'WAREHOUSE_MANAGER'}]));
+  expect((await send('post','departments',input)).status).toBe(403);
+  expect((await send('patch','settings/'+org,{name:'x',address:'y'})).status).toBe(403);
+  expect(tx).not.toHaveBeenCalled();
+ });
+});

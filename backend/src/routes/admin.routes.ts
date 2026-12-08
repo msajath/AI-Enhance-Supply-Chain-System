@@ -9,7 +9,7 @@ import { safe, permit, uuid, text, date, optionalId, amount, fail, insert, updat
 const password=z.string().min(12).max(72).refine(v=>Buffer.byteLength(v)<=72,'Maximum 72 password bytes');
 const userSchema=z.object({email:z.string().trim().email().max(255).transform(v=>v.toLowerCase()),full_name:text,role:z.enum(ROLES),is_active:z.boolean().default(true),password:password.optional()}).strict();
 const definitions = {
- departments:{table:'departments',permission:'settings.manage',schema:z.object({code:text,name:text,cost_center_code:z.string().trim().min(1).max(50).nullable().optional(),is_active:z.boolean()}).strict()},
+ departments:{table:'departments',permission:'settings.manage',schema:z.object({code:z.string().trim().min(1).max(50),name:text,cost_center_code:z.string().trim().min(1).max(50).nullable().optional(),is_active:z.boolean()}).strict()},
  projects:{table:'projects',permission:'projects.manage',schema:z.object({code:text,name:text,status:z.enum(['PLANNED','ACTIVE','ON_HOLD','COMPLETED','CANCELLED']),start_date:date.nullable().optional(),end_date:date.nullable().optional()}).strict()},
  sites:{table:'sites',permission:'sites.manage',schema:z.object({project_id:uuid,code:text,name:text,address:z.string().max(2000).nullable().optional(),status:z.enum(['ACTIVE','INACTIVE','CLOSED'])}).strict()},
  warehouses:{table:'warehouses',permission:'warehouses.manage',schema:z.object({code:text,name:text,location:text,capacity:amount,warehouse_type:z.enum(['CENTRAL','REGIONAL','SITE']),site_id:optionalId,is_active:z.boolean()}).strict()},
