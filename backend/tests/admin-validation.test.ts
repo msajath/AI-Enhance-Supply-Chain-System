@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { createApp } from '../src/app';
 import { pool } from '../src/config/database';
 import { env } from '../src/config/env';
+import { PERMISSIONS } from '../src/auth/permissions';
 import { date } from '../src/modules/management/shared';
 
 const id='e0000000-0000-0000-0000-000000000001',org='a0000000-0000-0000-0000-000000000001';
@@ -50,4 +51,49 @@ describe('validated partial master-data updates',()=>{
   expect((await patch('projects',{name:'Renamed'})).status).toBe(403);
   expect(tx).not.toHaveBeenCalled();
  });
+});
+describe('AESCS-36 user role administration',()=>{
+ const other={id,organization_id:org,role:'WAREHOUSE_MANAGER',is_active:true};
+ const stored36=(target:object,admins=2)=>tx.mockImplementation(async(sql:string)=>result(
+  sql.startsWith('SELECT id,role,is_active FROM users')?[target]:sql.startsWith('SELECT count')?[{n:admins}]:sql.startsWith('UPDATE users SET')?[{...target,password_hash:'secret'}]:[]));
+ const wrote=()=>tx.mock.calls.some(([sql])=>String(sql).startsWith('UPDATE'));
+ it('needs users.deactivate to switch an account off',async()=>{
+  stored36(other);
+  const original=PERMISSIONS.ADMIN;
+  PERMISSIONS.ADMIN=original.filter(p=>p!=='users.deactivate');
+  try {
+   expect((await patch('users',{is_active:false})).status).toBe(403);
+   expect(wrote()).toBe(false);
+   expect((await patch('users',{role:'AUDITOR'})).status).toBe(200);
+  } finally { PERMISSIONS.ADMIN=original; }
+ });
+ it('lets an administrator deactivate another account',async()=>{
+  stored36(other);
+  expect((await patch('users',{is_active:false})).status).toBe(200);
+ });
+ it('changes a role, revokes sessions, records an audit event and hides the password hash',async()=>{
+  stored36(other);
+  const response=await patch('users',{role:'AUDITOR'});
+  expect(response.status).toBe(200);
+  expect(response.body.data.row.password_hash).toBeUndefined();
+  expect(tx.mock.calls.some(([sql])=>String(sql).includes('auth_version=auth_version+1'))).toBe(true);
+  expect(tx.mock.calls.some(([sql,params])=>String(sql).includes('system_audit_logs')&&params.includes('USER_UPDATED'))).toBe(true);
+  // A role change must never silently reactivate an account.
+  expect(tx.mock.calls.some(([sql])=>String(sql).startsWith('UPDATE users SET')&&String(sql).includes('is_active'))).toBe(false);
+ });
+ it('keeps the last active administrator',async()=>{
+  stored36({...other,role:'ADMIN'},1);
+  expect((await patch('users',{role:'AUDITOR'})).status).toBe(409);
+  expect((await patch('users',{is_active:false})).status).toBe(409);
+  expect(wrote()).toBe(false);
+ });
+ it('stops administrators changing their own role or deactivating themselves',async()=>{
+  stored36({...user});
+  for(const body of [{role:'AUDITOR'},{is_active:false}]) {
+   const response=await request(createApp(new session.MemoryStore())).patch('/api/v1/admin/users/'+user.id).auth(token(),{type:'bearer'}).send(body);
+   expect(response.status).toBe(409);
+  }
+  expect(wrote()).toBe(false);
+ });
+ it('rejects a role that does not exist',async()=>expect((await patch('users',{role:'SUPER_ADMIN'})).status).toBe(400));
 });

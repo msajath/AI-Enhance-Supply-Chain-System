@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { hash } from 'bcryptjs';
 import { pool, withTransaction } from '../config/database';
 import { ApiResponse } from '../utils/apiResponse';
-import { PERMISSIONS, ROLES, ROLE_LABELS } from '../auth/permissions';
+import { PERMISSIONS, ROLES, ROLE_LABELS, hasPermission } from '../auth/permissions';
 import { safe, permit, uuid, text, date, optionalId, amount, fail, insert, update, audit, site } from '../modules/management/shared';
 
 const password=z.string().min(12).max(72).refine(v=>Buffer.byteLength(v)<=72,'Maximum 72 password bytes');
@@ -39,6 +39,7 @@ export function createAdminRouter() {
  }));
  r.patch('/users/:id',permit('users.update'),safe(async(req,res)=>{
   const id=uuid.parse(req.params.id),v=userSchema.omit({password:true}).partial().strict().parse(req.body),a=req.auth!;
+  if(v.is_active===false && !hasPermission(a.role,'users.deactivate')) fail('You cannot deactivate accounts.',403);
   const row=await withTransaction(async c=>{
    await c.query('SELECT id FROM organizations WHERE id=$1 FOR UPDATE',[a.organizationId]);
    const old=(await c.query('SELECT id,role,is_active FROM users WHERE id=$1 AND organization_id=$2 FOR UPDATE',[id,a.organizationId])).rows[0];

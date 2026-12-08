@@ -14,7 +14,10 @@ const requiredOperations = [
   ['/sites', 'get'],
   ['/admin/roles', 'get'],
   ['/admin/users', 'get'],
+  ['/admin/users', 'post'],
   ['/admin/users/{userId}', 'patch'],
+  ['/admin/users/{userId}/password', 'post'],
+  ['/admin/users/{userId}/access', 'put'],
 ];
 
 async function validate() {

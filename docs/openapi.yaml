@@ -351,6 +351,57 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+    post:
+      tags: [Administration]
+      operationId: createUser
+      summary: Create an organization user
+      description: Requires users.create permission. Write requests also require users.read.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, full_name, role, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                full_name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                role:
+                  type: string
+                  description: Existing backend-supported role code
+                is_active:
+                  type: boolean
+                  default: true
+                password:
+                  type: string
+                  format: password
+                  minLength: 12
+                  maxLength: 72
+      responses:
+        '201':
+          description: User created. The password is never returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
   /admin/users/{userId}:
     patch:
       tags: [Administration]
@@ -358,9 +409,10 @@ paths:
       summary: Update an organization's user
       description: |
         Requires users.update permission.
-        This example documents the role-change use case.
-        The endpoint also supports other validated user fields.
+        The example documents the role-change use case.
+        Deactivating an account (is_active false) also requires users.deactivate.
         The backend protects self-role changes and the last administrator.
+        A successful change revokes the user's existing sessions.
       security:
         - bearerAuth: []
       parameters:
@@ -382,6 +434,13 @@ paths:
                 role:
                   type: string
                   description: Existing backend-supported role code
+                full_name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                is_active:
+                  type: boolean
             example:
               role: FLEET_MANAGER
       responses:
@@ -399,6 +458,113 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/users/{userId}/password:
+    post:
+      tags: [Administration]
+      operationId: resetUserPassword
+      summary: Reset a user's password
+      description: Requires users.update permission. Revokes the user's existing sessions.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  format: password
+                  minLength: 12
+                  maxLength: 72
+      responses:
+        '200':
+          description: Password reset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/users/{userId}/access:
+    put:
+      tags: [Administration]
+      operationId: replaceUserAccess
+      summary: Replace a user's project, site and warehouse access
+      description: |
+        Requires users.update permission. The lists replace all existing access.
+        A site needs its project, and a site warehouse needs its site.
+        Revokes the user's existing sessions.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [project_ids, site_ids, warehouse_ids]
+              properties:
+                project_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                site_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                warehouse_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Access replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /procurement/suppliers:
     get:
