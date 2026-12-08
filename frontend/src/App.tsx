@@ -35,7 +35,7 @@ function greeting(date = new Date()) {
 const today = () => new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
 const ICONS: Record<string, IconName> = {
-  dashboard: 'grid', users: 'users', organizations: 'building',requests: 'bell', roles: 'check', projects: 'building', sites: 'pin', warehouses: 'package', audit: 'clock', settings: 'settings',
+  dashboard: 'grid', users: 'users', organizations: 'building',requests: 'bell', roles: 'check', projects: 'building', sites: 'pin', 'cost-centers': 'chart', warehouses: 'package', audit: 'clock', settings: 'settings',
   vehicles: 'truck', drivers: 'users', assignments: 'route', equipment: 'package', maintenance: 'settings', fuel: 'chart', reports: 'chart',
   inventory: 'box', materials: 'package', receipts: 'truck', issues: 'arrow', transfers: 'route', counts: 'check', adjustments: 'filter', returns: 'more', movements: 'clock',
 };
@@ -157,7 +157,7 @@ function Shell({ user, theme, toggleTheme, onLogout, onExpired }: { user: AuthUs
     page = <AdminRolesPage currentUserId={user.id} canUpdate={user.permissions?.includes('users.update') ?? false}/>;
   }
   else if (key === 'admin/organizations' && items.some((entry) => entry.path === location.pathname)) {
-    page = <AdminOrganizationPage organization={context.organization}/>;
+    page = <AdminOrganizationPage context={context} onChanged={() => setRevision((v) => v + 1)}/>;
   }
   else if (key === prefix + '/projects' && prefix !== 'admin' && items.some(entry=>entry.path===location.pathname)) page = <ProjectsPage onViewSites={(projectId) => navigate('/'+prefix+'/sites', { state: { projectId } })} canCreate={false}/>;
   else if (key === prefix + '/sites' && prefix !== 'admin' && items.some(entry=>entry.path===location.pathname)) page = <SitesPage key={sitesProject} initialProjectId={sitesProject} canCreate={false}/>;

@@ -21,4 +21,18 @@ describe('role navigation with existing backend contracts',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Confirm approve'}));
   await waitFor(()=>expect(write).toHaveBeenCalledWith('admin/access-requests/request-1/approve',{}));
  });
+ it('links a warehouse to an active cost centre and shows its name',async()=>{
+  const warehouse={id:'w1',code:'WH-1',name:'Store',location:'Colombo',capacity:'5',warehouse_type:'CENTRAL',site_id:null,cost_center_id:'c1',is_active:true};
+  const centers=[{id:'c1',code:'CC-1',name:'Operations',is_active:true},{id:'c2',code:'CC-2',name:'Finance',is_active:true},{id:'c3',code:'CC-3',name:'Closed',is_active:false}];
+  vi.mocked(read).mockImplementation(async path=>({rows:path==='admin/warehouses'?[warehouse]:path==='admin/cost-centers'?centers:[]}));
+  vi.mocked(write).mockClear().mockResolvedValue(null);
+  render(<MemoryRouter><ResourcePage resource={resources['admin/warehouses']} context={emptyContext} onChanged={()=>{}} scope=""/></MemoryRouter>);
+  await screen.findByText('Operations');
+  fireEvent.click(screen.getByRole('button',{name:'Edit'}));
+  expect(screen.queryByRole('option',{name:'Closed'})).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Cost centre'),{target:{value:'c2'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save record'}));
+  await waitFor(()=>expect(write).toHaveBeenCalledWith('admin/warehouses/w1',expect.objectContaining({cost_center_id:'c2',capacity:5}),'patch'));
+ });
+ it('lists cost centres in the admin menu',()=>expect(nav.admin).toContainEqual({path:'/admin/cost-centers',label:'Cost centres'}));
 });

@@ -3,16 +3,18 @@ import { z } from 'zod';
 import { hash } from 'bcryptjs';
 import { pool, withTransaction } from '../config/database';
 import { ApiResponse } from '../utils/apiResponse';
-import { PERMISSIONS, ROLES, ROLE_LABELS } from '../auth/permissions';
+import { PERMISSIONS, ROLES, ROLE_LABELS, hasPermission } from '../auth/permissions';
 import { safe, permit, uuid, text, date, optionalId, amount, fail, insert, update, audit, site } from '../modules/management/shared';
 
 const password=z.string().min(12).max(72).refine(v=>Buffer.byteLength(v)<=72,'Maximum 72 password bytes');
 const userSchema=z.object({email:z.string().trim().email().max(255).transform(v=>v.toLowerCase()),full_name:text,role:z.enum(ROLES),is_active:z.boolean().default(true),password:password.optional()}).strict();
 const definitions = {
- departments:{table:'departments',permission:'settings.manage',schema:z.object({code:text,name:text,cost_center_code:z.string().trim().min(1).max(50).nullable().optional(),is_active:z.boolean()}).strict()},
+ departments:{table:'departments',permission:'settings.manage',schema:z.object({code:z.string().trim().min(1).max(50),name:text,is_active:z.boolean()}).strict()},
+ // departments.cost_center_code is kept only as history; cost_centers is the editable record.
+ 'cost-centers':{table:'cost_centers',permission:'settings.manage',schema:z.object({code:z.string().trim().min(1).max(50),name:text,department_id:optionalId,is_active:z.boolean()}).strict()},
  projects:{table:'projects',permission:'projects.manage',schema:z.object({code:text,name:text,status:z.enum(['PLANNED','ACTIVE','ON_HOLD','COMPLETED','CANCELLED']),start_date:date.nullable().optional(),end_date:date.nullable().optional()}).strict()},
  sites:{table:'sites',permission:'sites.manage',schema:z.object({project_id:uuid,code:text,name:text,address:z.string().max(2000).nullable().optional(),status:z.enum(['ACTIVE','INACTIVE','CLOSED'])}).strict()},
- warehouses:{table:'warehouses',permission:'warehouses.manage',schema:z.object({code:text,name:text,location:text,capacity:amount,warehouse_type:z.enum(['CENTRAL','REGIONAL','SITE']),site_id:optionalId,is_active:z.boolean()}).strict()},
+ warehouses:{table:'warehouses',permission:'warehouses.manage',schema:z.object({code:text,name:text,location:text,capacity:amount,warehouse_type:z.enum(['CENTRAL','REGIONAL','SITE']),site_id:optionalId,cost_center_id:optionalId,is_active:z.boolean()}).strict()},
 } as const;
 export function createAdminRouter() {
  const r=Router();
@@ -39,6 +41,7 @@ export function createAdminRouter() {
  }));
  r.patch('/users/:id',permit('users.update'),safe(async(req,res)=>{
   const id=uuid.parse(req.params.id),v=userSchema.omit({password:true}).partial().strict().parse(req.body),a=req.auth!;
+  if(v.is_active===false && !hasPermission(a.role,'users.deactivate')) fail('You cannot deactivate accounts.',403);
   const row=await withTransaction(async c=>{
    await c.query('SELECT id FROM organizations WHERE id=$1 FOR UPDATE',[a.organizationId]);
    const old=(await c.query('SELECT id,role,is_active FROM users WHERE id=$1 AND organization_id=$2 FOR UPDATE',[id,a.organizationId])).rows[0];
@@ -115,16 +118,23 @@ export function createAdminRouter() {
    const row=await withTransaction(async c=>{
     const previous=id?(await c.query(`SELECT * FROM ${d.table} WHERE id=$1 AND organization_id=$2 FOR UPDATE`,[id,a.organizationId])).rows[0]:undefined;
     if(id&&!previous) fail('Record not found.',404);
-    const combined={...previous,...v};
+    const combined:Record<string,unknown>={...previous,...v};
+    // PostgreSQL returns numeric columns as text; the schema expects a number.
+    if(typeof combined.capacity==='string') combined.capacity=Number(combined.capacity);
     const final=d.schema.parse(Object.fromEntries(Object.keys(d.schema.shape).filter(key=>key in combined).map(key=>[
      key,combined[key] instanceof Date?[combined[key].getFullYear(),String(combined[key].getMonth()+1).padStart(2,'0'),String(combined[key].getDate()).padStart(2,'0')].join('-'):combined[key],
     ])));
     if('start_date' in final && final.start_date && final.end_date && final.end_date<final.start_date) fail('Project end date cannot precede its start date.',400);
     if('project_id' in final && !(await c.query('SELECT id FROM projects WHERE id=$1 AND organization_id=$2',[final.project_id,a.organizationId])).rowCount) fail('Project access denied.',403);
-    if('warehouse_type' in final && ((final.warehouse_type==='SITE')!==Boolean(final.site_id))) fail('SITE warehouses require a site; central and regional warehouses must not have one.',400);
-    if('site_id' in final && final.site_id) await site(c,a,final.site_id);
+    if('warehouse_type' in final && ((final.warehouse_type==='SITE')!==Boolean('site_id' in final && final.site_id))) fail('SITE warehouses require a site; central and regional warehouses must not have one.',400);
+    if('site_id' in final && final.site_id) await site(c,a,String(final.site_id));
+    // New links must point to an active record in this company; existing links may stay.
+    for(const [key,table,label] of [['department_id','departments','department'],['cost_center_id','cost_centers','cost centre']] as const) {
+     const link=(v as Record<string,unknown>)[key];
+     if(link && link!==previous?.[key] && !(await c.query(`SELECT id FROM ${table} WHERE id=$1 AND organization_id=$2 AND is_active`,[link,a.organizationId])).rowCount) fail(`Choose an active ${label} in your company.`,400,key);
+    }
     const saved=id?await update(c,d.table,id,a.organizationId,v):await insert(c,d.table,{...v,organization_id:a.organizationId});
-    await audit(c,a,`${route.toUpperCase()}_${id?'UPDATED':'CREATED'}`,{id:saved.id,changes:v});return saved;
+    await audit(c,a,`${route.replace('-','_').toUpperCase()}_${id?'UPDATED':'CREATED'}`,{id:saved.id,changes:v});return saved;
    });res.status(id?200:201).json(ApiResponse.success({row}));
   }));
  }

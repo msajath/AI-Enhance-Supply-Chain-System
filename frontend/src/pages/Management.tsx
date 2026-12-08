@@ -11,11 +11,12 @@ export function Modal({title,onClose,children}:{title:string;onClose:()=>void;ch
  return <dialog className="manage-dialog" ref={dialog} onCancel={onClose} aria-label={title}><div className="dialog-heading"><h2>{title}</h2><button type="button" className="icon-button" aria-label="Close dialog" onClick={onClose}>×</button></div>{children}</dialog>;
 }
 export function DataTable({rows,columns,refs={},actions}:{rows:Row[];columns:string[];refs?:Record<string,Row[]>;actions?:(row:Row)=>ReactNode}) {
- const reference=(key:string,value:unknown)=>{const ref=key==='project_id'?'projects':key==='site_id'?'sites':key.includes('warehouse')||key==='destination_id'?'warehouses':key==='vehicle_id'?'assets':key==='driver_id'?'drivers':key==='material_id'?'materials':undefined;return ref?refs[ref]?.find(r=>r.id===value):undefined;};
+ const reference=(key:string,value:unknown)=>{const ref=key==='project_id'?'projects':key==='site_id'?'sites':key.includes('warehouse')||key==='destination_id'?'warehouses':key==='vehicle_id'?'assets':key==='driver_id'?'drivers':key==='material_id'?'materials':key==='department_id'?'departments':key==='cost_center_id'?'costCenters':undefined;return ref?refs[ref]?.find(r=>r.id===value):undefined;};
  return <div className="table-scroll"><table className="manage-table"><thead><tr>{columns.map(c=><th key={c}>{label(c)}</th>)}{actions&&<th>Actions</th>}</tr></thead><tbody>{rows.map((row,i)=><tr key={row.id??String(i)}>{columns.map(c=><td key={c} data-label={label(c)}>{c==='status'?<StatusPill status={String(row[c])}/>:show(reference(c,row[c])?.name??reference(c,row[c])?.vehicle_number??row[c])}</td>)}{actions&&<td className="manage-actions">{actions(row)}</td>}</tr>)}</tbody></table>{!rows.length&&<div className="org-state" role="status">No records to display in your authorized scope.</div>}</div>;
 }
 function FieldInput({field,value,onChange,refs,values}:{field:Field;value:unknown;onChange:(v:unknown)=>void;refs:Record<string,Row[]>;values:Record<string,unknown>}) {
  let choices=field.ref?refs[field.ref]??[]:[];
+ if(['departments','costCenters'].includes(field.ref??''))choices=choices.filter(r=>r.is_active||r.id===value);
  if(field.ref==='sites'&&values.project_id)choices=choices.filter(r=>r.project_id===values.project_id);
  if(['assets','drivers'].includes(field.ref??'')&&values.project_id)choices=choices.filter(r=>r.project_id===values.project_id);
  const id='field-'+field.key;
@@ -40,6 +41,7 @@ export function ResourcePage({resource,context,onChanged,scope}:{resource:Resour
  useEffect(()=>{let active=true;const loads:Promise<unknown>[]=[];
   if((resource.create||resource.edit)&&resource.path.startsWith('fleet/'))loads.push(Promise.all([read<{rows:Row[]}>('fleet/vehicles'),read<{rows:Row[]}>('fleet/equipment'),read<{rows:Row[]}>('fleet/drivers'),resource.path==='fleet/drivers'?read<{rows:Row[]}>('fleet/driver-accounts'):Promise.resolve({rows:[] as Row[]})]).then(([v,e,d,u])=>{if(active)setRefs({assets:[...v.rows,...e.rows],drivers:d.rows,driverAccounts:u.rows});}));
   if((resource.create||resource.edit)&&resource.path.startsWith('warehouse/'))loads.push(read<{rows:Row[]}>('warehouse/materials').then(m=>{if(active)setRefs({materials:m.rows});}));
+  if(['admin/cost-centers','admin/warehouses'].includes(resource.path))loads.push(Promise.all([read<{rows:Row[]}>('admin/departments'),read<{rows:Row[]}>('admin/cost-centers')]).then(([d,c])=>{if(active)setRefs({departments:d.rows,costCenters:c.rows});}));
   Promise.all(loads).catch(e=>{if(active)setError(errorMessage(e));});return()=>{active=false;};
  },[resource.path,resource.create,resource.edit,revision]);
  const openEditor=(row:Row|'new')=>{

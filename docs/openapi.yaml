@@ -293,6 +293,456 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /admin/departments:
+    get:
+      tags: [Administration]
+      operationId: listDepartments
+      summary: List company departments
+      description: Requires users.read permission.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Department records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Administration]
+      operationId: createDepartment
+      summary: Create a department
+      description: Requires settings.manage permission.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, name, is_active]
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 50
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                is_active:
+                  type: boolean
+      responses:
+        '201':
+          description: Department created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/departments/{id}:
+    patch:
+      tags: [Administration]
+      operationId: updateDepartment
+      summary: Update or deactivate a department
+      description: Requires settings.manage permission. Departments are deactivated, not deleted.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 50
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                is_active:
+                  type: boolean
+      responses:
+        '200':
+          description: Department updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/cost-centers:
+    get:
+      tags: [Administration]
+      operationId: listCostCenters
+      summary: List company cost centres
+      description: Requires users.read permission.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Cost centre records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Administration]
+      operationId: createCostCenter
+      summary: Create a cost centre
+      description: Requires settings.manage permission.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, name, is_active]
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 50
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                department_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                is_active:
+                  type: boolean
+      responses:
+        '201':
+          description: Cost centre created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/cost-centers/{id}:
+    patch:
+      tags: [Administration]
+      operationId: updateCostCenter
+      summary: Update or deactivate a cost centre
+      description: Requires settings.manage permission. Cost centres are deactivated, not deleted.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 50
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                department_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                is_active:
+                  type: boolean
+      responses:
+        '200':
+          description: Cost centre updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/warehouses:
+    get:
+      tags: [Administration]
+      operationId: listWarehouses
+      summary: List company warehouses
+      description: Requires users.read permission.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Warehouse records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Administration]
+      operationId: createWarehouse
+      summary: Create a warehouse
+      description: Requires warehouses.manage permission.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, name, location, capacity, warehouse_type, is_active]
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 50
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                location:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                capacity:
+                  type: number
+                  minimum: 0
+                warehouse_type:
+                  type: string
+                  enum: [CENTRAL, REGIONAL, SITE]
+                site_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                  description: Required for SITE warehouses only
+                cost_center_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                is_active:
+                  type: boolean
+      responses:
+        '201':
+          description: Warehouse created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/warehouses/{id}:
+    patch:
+      tags: [Administration]
+      operationId: updateWarehouse
+      summary: Update or deactivate a warehouse
+      description: Requires warehouses.manage permission. Warehouses are deactivated, not deleted.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 50
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                location:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                capacity:
+                  type: number
+                  minimum: 0
+                warehouse_type:
+                  type: string
+                  enum: [CENTRAL, REGIONAL, SITE]
+                site_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                  description: Required for SITE warehouses only
+                cost_center_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                is_active:
+                  type: boolean
+      responses:
+        '200':
+          description: Warehouse updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/settings:
+    get:
+      tags: [Administration]
+      operationId: getCompany
+      summary: View the caller's company
+      description: Requires users.read permission.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: One company record in data.rows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/settings/{id}:
+    patch:
+      tags: [Administration]
+      operationId: updateCompany
+      summary: Update the caller's company
+      description: Requires settings.manage permission. Another company is denied with 403.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, address]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                address:
+                  type: string
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Company updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /admin/roles:
     get:
       tags: [Administration]
@@ -351,6 +801,57 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+    post:
+      tags: [Administration]
+      operationId: createUser
+      summary: Create an organization user
+      description: Requires users.create permission. Write requests also require users.read.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, full_name, role, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                full_name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                role:
+                  type: string
+                  description: Existing backend-supported role code
+                is_active:
+                  type: boolean
+                  default: true
+                password:
+                  type: string
+                  format: password
+                  minLength: 12
+                  maxLength: 72
+      responses:
+        '201':
+          description: User created. The password is never returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
   /admin/users/{userId}:
     patch:
       tags: [Administration]
@@ -358,9 +859,10 @@ paths:
       summary: Update an organization's user
       description: |
         Requires users.update permission.
-        This example documents the role-change use case.
-        The endpoint also supports other validated user fields.
+        The example documents the role-change use case.
+        Deactivating an account (is_active false) also requires users.deactivate.
         The backend protects self-role changes and the last administrator.
+        A successful change revokes the user's existing sessions.
       security:
         - bearerAuth: []
       parameters:
@@ -382,6 +884,13 @@ paths:
                 role:
                   type: string
                   description: Existing backend-supported role code
+                full_name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                is_active:
+                  type: boolean
             example:
               role: FLEET_MANAGER
       responses:
@@ -399,6 +908,113 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/users/{userId}/password:
+    post:
+      tags: [Administration]
+      operationId: resetUserPassword
+      summary: Reset a user's password
+      description: Requires users.update permission. Revokes the user's existing sessions.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  format: password
+                  minLength: 12
+                  maxLength: 72
+      responses:
+        '200':
+          description: Password reset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/users/{userId}/access:
+    put:
+      tags: [Administration]
+      operationId: replaceUserAccess
+      summary: Replace a user's project, site and warehouse access
+      description: |
+        Requires users.update permission. The lists replace all existing access.
+        A site needs its project, and a site warehouse needs its site.
+        Revokes the user's existing sessions.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [project_ids, site_ids, warehouse_ids]
+              properties:
+                project_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                site_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                warehouse_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Access replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /procurement/suppliers:
     get:

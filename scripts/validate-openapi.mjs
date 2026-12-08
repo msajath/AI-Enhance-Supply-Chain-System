@@ -12,9 +12,23 @@ const requiredOperations = [
   ['/projects/{projectId}', 'get'],
   ['/projects/{projectId}/sites', 'get'],
   ['/sites', 'get'],
+  ['/admin/departments', 'get'],
+  ['/admin/departments', 'post'],
+  ['/admin/departments/{id}', 'patch'],
+  ['/admin/cost-centers', 'get'],
+  ['/admin/cost-centers', 'post'],
+  ['/admin/cost-centers/{id}', 'patch'],
+  ['/admin/warehouses', 'get'],
+  ['/admin/warehouses', 'post'],
+  ['/admin/warehouses/{id}', 'patch'],
+  ['/admin/settings', 'get'],
+  ['/admin/settings/{id}', 'patch'],
   ['/admin/roles', 'get'],
   ['/admin/users', 'get'],
+  ['/admin/users', 'post'],
   ['/admin/users/{userId}', 'patch'],
+  ['/admin/users/{userId}/password', 'post'],
+  ['/admin/users/{userId}/access', 'put'],
 ];
 
 async function validate() {
