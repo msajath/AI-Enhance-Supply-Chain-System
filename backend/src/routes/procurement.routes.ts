@@ -4,7 +4,7 @@ import { pool, withTransaction } from '../config/database';
 import { ApiResponse } from '../utils/apiResponse';
 import { hasPermission, isRole } from '../auth/permissions';
 import { safe, permit, uuid, project, site, fail, insert, audit, text } from '../modules/management/shared';
-import { assertIndependentPending, assignedPolicy, calendarDate, decisionSchema, quotationSchema, reference, requisitionSchema, requisitionSelect, requireFuture, scope, scopeParams, supplierIdentity, supplierSchema } from '../modules/procurement/shared';
+import { assertIndependentPending, assignedPolicy, calendarDate, decisionSchema, quotationSchema, reference, requisitionSchema, requisitionSelect, requireFuture, scope, scopeParams, supplierActions, supplierIdentity, supplierSchema } from '../modules/procurement/shared';
 
 /** Auth/session and JSON/origin checks must be installed by the application before mounting. */
 export function createProcurementRouter():Router {
@@ -13,12 +13,36 @@ export function createProcurementRouter():Router {
  r.get('/suppliers',permit('supplier.read'),safe(async(req,res)=>res.json(ApiResponse.success({rows:(await pool.query('SELECT * FROM suppliers WHERE organization_id=$1 ORDER BY name',[req.auth!.organizationId])).rows}))));
  r.post('/suppliers',permit('supplier.manage'),safe(async(req,res)=>{
   const v=supplierSchema.parse(req.body),a=req.auth!;
-  const row=await withTransaction(async c=>{const row=await insert(c,'suppliers',{...v,organization_id:a.organizationId});await audit(c,a,'SUPPLIER_CREATED',{id:row.id});return row;});res.status(201).json(ApiResponse.success({row}));
+  const row=await withTransaction(async c=>{const row=await insert(c,'suppliers',{...v,organization_id:a.organizationId,submitted_by:a.userId});await audit(c,a,'SUPPLIER_CREATED',{id:row.id});return row;});res.status(201).json(ApiResponse.success({row}));
  }));
  r.patch('/suppliers/:id',permit('supplier.manage'),safe(async(req,res)=>{
   const id=uuid.parse(req.params.id),v=supplierSchema.partial().parse(req.body),a=req.auth!; if(!Object.keys(v).length) fail('No changes supplied.',400);
   const row=await withTransaction(async c=>{const old=(await c.query('SELECT id FROM suppliers WHERE id=$1 AND organization_id=$2 FOR UPDATE',[id,a.organizationId])).rows[0];if(!old)fail('Supplier not found.',404);
    const keys=Object.keys(v);const row=(await c.query(`UPDATE suppliers SET ${keys.map((k,i)=>`${k}=$${i+3}`).join(',')} WHERE id=$1 AND organization_id=$2 RETURNING *`,[id,a.organizationId,...Object.values(v)])).rows[0];await audit(c,a,'SUPPLIER_UPDATED',{id});return row;});res.json(ApiResponse.success({row}));
+ }));
+ for(const [name,rule] of Object.entries(supplierActions)) {
+  r.post('/suppliers/:id/'+name,permit(rule.permission),safe(async(req,res)=>{
+   const id=uuid.parse(req.params.id),a=req.auth!;
+   const {reason}=z.object({reason:z.string().trim().max(2000).optional()}).strict().parse(req.body);
+   if(rule.needsReason && !reason) fail('A reason is required.',400,'reason');
+   const row=await withTransaction(async c=>{
+    const old=(await c.query('SELECT * FROM suppliers WHERE id=$1 AND organization_id=$2 FOR UPDATE',[id,a.organizationId])).rows[0];
+    if(!old) fail('Supplier not found.',404);
+    if(!(rule.from as readonly string[]).includes(old.status)) fail(`A ${old.status} supplier cannot use: ${name}.`,409);
+    if(rule.permission==='supplier.approve' && old.submitted_by===a.userId) fail('You cannot review a supplier you submitted.',403);
+    // A resubmission makes this user the submitter, so they cannot also approve it.
+    const submitter=name==='resubmit'?a.userId:old.submitted_by;
+    const saved=(await c.query('UPDATE suppliers SET status=$3,submitted_by=$4 WHERE id=$1 AND organization_id=$2 RETURNING *',[id,a.organizationId,rule.to,submitter])).rows[0];
+    await insert(c,'supplier_status_history',{organization_id:a.organizationId,supplier_id:id,from_status:old.status,to_status:rule.to,reason:reason??null,actor_id:a.userId});
+    await audit(c,a,'SUPPLIER_'+name.toUpperCase(),{id,from:old.status,to:rule.to});
+    return saved;
+   });
+   res.json(ApiResponse.success({row}));
+  }));
+ }
+ r.get('/suppliers/:id/history',permit('supplier.read'),safe(async(req,res)=>{
+  const rows=(await pool.query('SELECT h.*,u.full_name actor FROM supplier_status_history h JOIN users u ON u.id=h.actor_id WHERE h.supplier_id=$1 AND h.organization_id=$2 ORDER BY h.created_at DESC',[uuid.parse(req.params.id),req.auth!.organizationId])).rows;
+  res.json(ApiResponse.success({rows}));
  }));
  r.put('/suppliers/:id/users/:userId',permit('users.update'),safe(async(req,res)=>{
   const id=uuid.parse(req.params.id),userId=uuid.parse(req.params.userId),a=req.auth!;

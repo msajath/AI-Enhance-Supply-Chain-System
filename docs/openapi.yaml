@@ -1045,7 +1045,7 @@ paths:
       tags:
         - Procurement
       operationId: procurementPostProcurementSuppliers
-      description: Requires supplier.manage.
+      description: Requires supplier.manage. New suppliers start as PENDING.
       security:
         - bearerAuth: []
       responses:
@@ -1087,12 +1087,6 @@ paths:
                 address:
                   type: string
                   nullable: true
-                status:
-                  type: string
-                  enum:
-                    - ACTIVE
-                    - INACTIVE
-                    - SUSPENDED
               required:
                 - code
                 - name
@@ -1104,7 +1098,7 @@ paths:
       tags:
         - Procurement
       operationId: procurementPatchProcurementSuppliersId
-      description: Partial supplier company update.
+      description: Requires supplier.manage. Status changes only through the action routes.
       security:
         - bearerAuth: []
       responses:
@@ -1153,12 +1147,298 @@ paths:
                 address:
                   type: string
                   nullable: true
-                status:
+  /procurement/suppliers/{id}/approve:
+    post:
+      tags:
+        - Procurement
+      operationId: approveSupplier
+      description: Requires supplier.approve. PENDING becomes ACTIVE. Refused for the submitter.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
                   type: string
-                  enum:
-                    - ACTIVE
-                    - INACTIVE
-                    - SUSPENDED
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Success envelope with data.row supplier company.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /procurement/suppliers/{id}/reject:
+    post:
+      tags:
+        - Procurement
+      operationId: rejectSupplier
+      description: Requires supplier.approve. PENDING becomes REJECTED. Refused for the submitter.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Success envelope with data.row supplier company.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /procurement/suppliers/{id}/suspend:
+    post:
+      tags:
+        - Procurement
+      operationId: suspendSupplier
+      description: Requires supplier.approve. ACTIVE becomes SUSPENDED. Refused for the submitter.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Success envelope with data.row supplier company.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /procurement/suppliers/{id}/reactivate:
+    post:
+      tags:
+        - Procurement
+      operationId: reactivateSupplier
+      description: Requires supplier.approve. SUSPENDED or INACTIVE becomes ACTIVE. Refused for the submitter.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Success envelope with data.row supplier company.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /procurement/suppliers/{id}/deactivate:
+    post:
+      tags:
+        - Procurement
+      operationId: deactivateSupplier
+      description: Requires supplier.manage. ACTIVE or SUSPENDED becomes INACTIVE.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Success envelope with data.row supplier company.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /procurement/suppliers/{id}/resubmit:
+    post:
+      tags:
+        - Procurement
+      operationId: resubmitSupplier
+      description: Requires supplier.manage. REJECTED becomes PENDING.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Success envelope with data.row supplier company.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /procurement/suppliers/{id}/history:
+    get:
+      tags:
+        - Procurement
+      operationId: listSupplierHistory
+      description: Requires supplier.read. Append-only status changes, newest first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success envelope with data.rows array.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /procurement/suppliers/{id}/users/{userId}:
     put:
       tags:

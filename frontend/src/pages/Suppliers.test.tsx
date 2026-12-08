@@ -171,4 +171,59 @@ describe('SuppliersPage (AESCS-52)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/permission to view supplier pricing history/i);
   });
+
+  describe('AESCS-51 approval', () => {
+    const pending = { ...mockSuppliers[0], status: 'PENDING' as const };
+    const rejected = { ...mockSuppliers[1], status: 'REJECTED' as const };
+
+    it('offers approvers and managers only their own actions', async () => {
+      vi.spyOn(apiClient, 'get').mockReturnValue(ok([pending, rejected, mockSuppliers[2]]) as never);
+      const { unmount } = render(<SuppliersPage canApprove />);
+      expect(await screen.findByRole('button', { name: 'Approve Tokyo Cement Lanka PLC' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reactivate Old Quarry Sands Ltd' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^(resubmit|deactivate)/i })).not.toBeInTheDocument();
+      unmount();
+
+      render(<SuppliersPage canManage />);
+      expect(await screen.findByRole('button', { name: 'Resubmit Melwire Rolling Mills' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Deactivate Old Quarry Sands Ltd' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^(approve|reject|reactivate)/i })).not.toBeInTheDocument();
+    });
+
+    it('requires a reason to reject, then saves and reloads', async () => {
+      const get = vi.spyOn(apiClient, 'get').mockReturnValue(ok([pending]) as never);
+      const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { success: true, data: {} } });
+      render(<SuppliersPage canApprove />);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Reject Tokyo Cement Lanka PLC' }));
+      const confirm = screen.getByRole('button', { name: 'Confirm reject' });
+      expect(confirm).toBeDisabled();
+      await userEvent.type(screen.getByLabelText(/reason/i), 'Missing documents');
+      await userEvent.click(confirm);
+
+      expect(post).toHaveBeenCalledWith('/api/v1/procurement/suppliers/sup-1/reject', { reason: 'Missing documents' }, { withCredentials: true });
+      expect(await screen.findByText('Reject saved for Tokyo Cement Lanka PLC.')).toBeInTheDocument();
+      await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    });
+
+    it('shows a refused approval', async () => {
+      vi.spyOn(apiClient, 'get').mockReturnValue(ok([pending]) as never);
+      vi.spyOn(apiClient, 'post').mockRejectedValue(httpError(403));
+      render(<SuppliersPage canApprove />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Approve Tokyo Cement Lanka PLC' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm approve' }));
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+    });
+
+    it('shows the status history', async () => {
+      vi.spyOn(apiClient, 'get').mockImplementation(((url: string) =>
+        ok(url.endsWith('/history')
+          ? [{ id: 'h1', from_status: 'ACTIVE', to_status: 'SUSPENDED', reason: 'Late', actor: 'Kamal', created_at: '2026-12-01T00:00:00Z' }]
+          : [pending])) as never);
+      render(<SuppliersPage />);
+      await userEvent.click(await screen.findByRole('button', { name: /view status history/i }));
+      expect(await screen.findByText('ACTIVE to SUSPENDED')).toBeInTheDocument();
+      expect(screen.getByText('Kamal')).toBeInTheDocument();
+    });
+  });
 });

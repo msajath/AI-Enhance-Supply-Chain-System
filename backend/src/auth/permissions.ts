@@ -21,7 +21,7 @@ export const PERMISSIONS: Record<Role, readonly string[]> = {
 // Capabilities for the delivered domain workflows. Assignment never bypasses project/tenant checks.
 const DOMAIN_PERMISSIONS: Partial<Record<Role,readonly string[]>> = {
  ADMIN:['supplier.read','procurement.pricing.read','procurement.policy.manage','reports.read','cost_report.read','cost_report.export','cost_record.create','cost_budget.manage'],
- SUPPLY_CHAIN_MANAGER:['supplier.read','procurement.pricing.read','requisition.read','quotation.read','purchase_order.read','cost_report.read'],
+ SUPPLY_CHAIN_MANAGER:['supplier.read','supplier.approve','procurement.pricing.read','requisition.read','quotation.read','purchase_order.read','cost_report.read'],
  PROCUREMENT_OFFICER:['supplier.read','supplier.manage','procurement.pricing.read','purchase_order.read'],
  FINANCE_OFFICER:['supplier.read','procurement.pricing.read','purchase_order.read'],
  AUDITOR:['supplier.read','procurement.pricing.read','requisition.read','quotation.read','purchase_order.read'],

@@ -45,6 +45,8 @@ describe.skipIf(process.env.PROCUREMENT_INTEGRATION !== '1')('prepared procureme
  it('creates a supplier company and explicitly links its separate login',async()=>{
   const response=await call('buyer','post','/suppliers',{code:'S',name:'Supplier',contact_person:'Contact',email:'company@example.test',phone:'0771234567'});
   expect(response.status).toBe(201);supplierId=response.body.data.row.id;
+  expect(response.body.data.row.status).toBe('PENDING');
+  expect((await call('reviewer','post',`/suppliers/${supplierId}/approve`,{})).status).toBe(200);
   expect(supplierId).not.toBe(users.supplier);
   expect((await call('supplier','get','/supplier/rfqs')).status).toBe(403);
   expect((await call('admin','put',`/suppliers/${supplierId}/users/${users.supplier}`,{})).status).toBe(200);

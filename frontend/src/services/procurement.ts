@@ -17,7 +17,7 @@ export interface Supplier {
   email: string;
   phone: string;
   address?: string | null;
-  status: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
+  status: 'PENDING' | 'ACTIVE' | 'REJECTED' | 'SUSPENDED' | 'INACTIVE';
   organization_id?: string;
   created_at?: string;
 }
@@ -40,6 +40,27 @@ export async function fetchSuppliers(signal?: AbortSignal): Promise<Supplier[]> 
     withCredentials: true,
     signal,
   });
+  return response.data.data.rows;
+}
+
+export interface SupplierStatusChange {
+  id: string;
+  from_status: string;
+  to_status: string;
+  reason: string | null;
+  actor: string;
+  created_at: string;
+}
+
+export async function changeSupplierStatus(id: string, action: string, reason?: string): Promise<void> {
+  await apiClient.post(`/api/v1/procurement/suppliers/${id}/${action}`, reason ? { reason } : {}, { withCredentials: true });
+}
+
+export async function fetchSupplierHistory(id: string): Promise<SupplierStatusChange[]> {
+  const response = await apiClient.get<{ success: boolean; data: { rows: SupplierStatusChange[] } }>(
+    `/api/v1/procurement/suppliers/${id}/history`,
+    { withCredentials: true }
+  );
   return response.data.data.rows;
 }
 

@@ -29,6 +29,13 @@ const requiredOperations = [
   ['/admin/users/{userId}', 'patch'],
   ['/admin/users/{userId}/password', 'post'],
   ['/admin/users/{userId}/access', 'put'],
+  ['/procurement/suppliers/{id}/approve', 'post'],
+  ['/procurement/suppliers/{id}/reject', 'post'],
+  ['/procurement/suppliers/{id}/suspend', 'post'],
+  ['/procurement/suppliers/{id}/reactivate', 'post'],
+  ['/procurement/suppliers/{id}/deactivate', 'post'],
+  ['/procurement/suppliers/{id}/resubmit', 'post'],
+  ['/procurement/suppliers/{id}/history', 'get'],
 ];
 
 async function validate() {
