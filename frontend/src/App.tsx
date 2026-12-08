@@ -35,7 +35,7 @@ function greeting(date = new Date()) {
 const today = () => new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
 const ICONS: Record<string, IconName> = {
-  dashboard: 'grid', users: 'users', organizations: 'building',requests: 'bell', roles: 'check', projects: 'building', sites: 'pin', warehouses: 'package', audit: 'clock', settings: 'settings',
+  dashboard: 'grid', users: 'users', organizations: 'building',requests: 'bell', roles: 'check', projects: 'building', sites: 'pin', 'cost-centers': 'chart', warehouses: 'package', audit: 'clock', settings: 'settings',
   vehicles: 'truck', drivers: 'users', assignments: 'route', equipment: 'package', maintenance: 'settings', fuel: 'chart', reports: 'chart',
   inventory: 'box', materials: 'package', receipts: 'truck', issues: 'arrow', transfers: 'route', counts: 'check', adjustments: 'filter', returns: 'more', movements: 'clock',
 };

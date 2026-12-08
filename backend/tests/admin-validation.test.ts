@@ -98,7 +98,7 @@ describe('AESCS-36 user role administration',()=>{
  it('rejects a role that does not exist',async()=>expect((await patch('users',{role:'SUPER_ADMIN'})).status).toBe(400));
 });
 describe('AESCS-43 company and department administration',()=>{
- const department={id,organization_id:org,code:'LOG',name:'Logistics',cost_center_code:null,is_active:true};
+ const department={id,organization_id:org,code:'LOG',name:'Logistics',is_active:true};
  const send=(method:'post'|'patch',path:string,body:object)=>request(createApp(new session.MemoryStore()))[method]('/api/v1/admin/'+path).auth(token(),{type:'bearer'}).send(body);
  const input={code:'LOG',name:'Logistics',is_active:true};
  beforeEach(()=>{tx.mockImplementation(async(sql:string)=>result(/^(SELECT \* FROM departments|INSERT INTO departments|UPDATE departments)/.test(sql)?[department]:sql.startsWith('UPDATE organizations')?[{id:org,name:'Renamed'}]:[]));});
@@ -131,6 +131,46 @@ describe('AESCS-43 company and department administration',()=>{
   vi.mocked(pool.query).mockResolvedValue(result([{...user,role:'WAREHOUSE_MANAGER'}]));
   expect((await send('post','departments',input)).status).toBe(403);
   expect((await send('patch','settings/'+org,{name:'x',address:'y'})).status).toBe(403);
+  expect(tx).not.toHaveBeenCalled();
+ });
+});
+describe('AESCS-47 cost centres and warehouses',()=>{
+ const send=(method:'post'|'patch',path:string,body:object)=>request(createApp(new session.MemoryStore()))[method]('/api/v1/admin/'+path).auth(token(),{type:'bearer'}).send(body);
+ const center={id,organization_id:org,code:'CC-1',name:'Operations',department_id:null,is_active:true};
+ // PostgreSQL returns numeric columns such as capacity as text.
+ const store={id,organization_id:org,code:'WH-1',name:'Store',location:'Colombo',capacity:'50.00',warehouse_type:'CENTRAL',site_id:null,cost_center_id:null as string|null,is_active:true};
+ const input={code:'CC-1',name:'Operations',is_active:true};
+ const database=(linkActive:boolean,warehouse=store)=>{tx.mockImplementation(async(sql:string)=>result(
+  /^(SELECT \* FROM|INSERT INTO|UPDATE) cost_centers/.test(sql)?[center]:/^(SELECT \* FROM|INSERT INTO|UPDATE) warehouses/.test(sql)?[warehouse]:/^SELECT id FROM (departments|cost_centers)/.test(sql)&&linkActive?[{id}]:[]));};
+ const wrote=()=>tx.mock.calls.some(([sql])=>/^(INSERT INTO (cost_centers|warehouses)|UPDATE)/.test(String(sql)));
+ beforeEach(()=>{database(true);});
+ it('creates a cost centre in the caller company and records an audit event',async()=>{
+  expect((await send('post','cost-centers',{...input,department_id:id})).status).toBe(201);
+  expect(tx.mock.calls.find(([sql])=>String(sql).startsWith('INSERT INTO cost_centers'))![1]).toContain(org);
+  expect(tx.mock.calls.some(([sql,params])=>String(sql).includes('system_audit_logs')&&params.includes('COST_CENTERS_CREATED'))).toBe(true);
+ });
+ it('deactivates a cost centre',async()=>expect((await patch('cost-centers',{is_active:false})).status).toBe(200));
+ it('rejects a duplicate cost centre code',async()=>{
+  tx.mockImplementation(async(sql:string)=>{if(sql.startsWith('INSERT INTO cost_centers'))throw Object.assign(new Error('duplicate'),{code:'23505'});return result();});
+  expect((await send('post','cost-centers',input)).status).toBe(409);
+ });
+ it.each([{...input,code:' '},{...input,code:'X'.repeat(51)},{...input,department_id:'bad'},{...input,organization_id:id}])('rejects invalid cost centre %j',async body=>expect((await send('post','cost-centers',body)).status).toBe(400));
+ it('changes only a warehouse name',async()=>expect((await patch('warehouses',{name:'Renamed'})).status).toBe(200));
+ it('links a warehouse to an active cost centre',async()=>expect((await patch('warehouses',{cost_center_id:id})).status).toBe(200));
+ it('refuses a new link to an inactive or unknown record',async()=>{
+  database(false);
+  expect((await patch('warehouses',{cost_center_id:id})).status).toBe(400);
+  expect((await send('post','cost-centers',{...input,department_id:id})).status).toBe(400);
+  expect(wrote()).toBe(false);
+ });
+ it('keeps or clears an existing link whose cost centre is now inactive',async()=>{
+  database(false,{...store,cost_center_id:id});
+  expect((await patch('warehouses',{name:'Renamed',cost_center_id:id})).status).toBe(200);
+  expect((await patch('warehouses',{cost_center_id:null})).status).toBe(200);
+ });
+ it('denies other roles',async()=>{
+  vi.mocked(pool.query).mockResolvedValue(result([{...user,role:'PROCUREMENT_OFFICER'}]));
+  expect((await send('post','cost-centers',input)).status).toBe(403);
   expect(tx).not.toHaveBeenCalled();
  });
 });

@@ -11,7 +11,7 @@ const ok = (data: unknown) => ({ status: 200, data: { success: true, data } });
 
 beforeEach(() => vi.restoreAllMocks());
 
-const department = { id: 'd1', code: 'LOG', name: 'Logistics', cost_center_code: null, is_active: true };
+const department = { id: 'd1', code: 'LOG', name: 'Logistics', is_active: true };
 
 function renderPage(onChanged = () => {}) {
   render(
