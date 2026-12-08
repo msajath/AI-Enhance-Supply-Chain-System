@@ -9,8 +9,9 @@ import { randomBytes } from 'crypto';
 import jwt, { JwtPayload, SignOptions } from 'jsonwebtoken';
 import { pool } from '../config/database';
 import { createDefaultSessionStore, createSessionMiddleware, SESSION_COOKIE_NAME as cookieName, sessionCookie as cookie } from '../middleware/session';
+import { bearerToken, jwtAuthError, verifyAccessToken } from '../middleware/authenticate';
 import { logger } from '../utils/logger';
-import { env } from '../config/env';
+import { allowedBrowserOrigins, env } from '../config/env';
 import { ApiResponse } from '../utils/apiResponse';
 
 import { ROLES, ROLE_LABELS, PERMISSIONS, DASHBOARD_PREFIX, isRole } from '../auth/permissions';
@@ -52,23 +53,11 @@ function publicUser(row: { id: string; email: string; full_name: string; role: s
   return { id: row.id, email: row.email, full_name: row.full_name, role: roleNames[row.role], roleCode: row.role, roles: [row.role], permissions: isRole(row.role) ? PERMISSIONS[row.role] : [], dashboard: isRole(row.role) ? '/' + DASHBOARD_PREFIX[row.role] + '/dashboard' : null };
 }
 
-function bearerToken(req: import('express').Request): string | undefined {
-  const header = req.get('Authorization');
-  return header?.startsWith('Bearer ') ? header.slice(7).trim() : undefined;
-}
-
-async function authenticatedUser(req: import('express').Request) {
-  const token = bearerToken(req);
-  if (!token) return undefined;
-  const decoded = jwt.verify(token, env.JWT_SECRET, {
-    algorithms: ['HS256'],
-    issuer: env.JWT_ISSUER,
-    audience: env.JWT_AUDIENCE,
-  }) as JwtPayload;
-  if (typeof decoded.sub !== 'string') return undefined;
-  const result = await pool.query('SELECT id, email, full_name, role, is_active, auth_version FROM users WHERE id = $1 LIMIT 1', [decoded.sub]);
+async function findActiveUserByVersion(userId: string, expectedVersion: number) {
+  const result = await pool.query('SELECT id, email, full_name, role, is_active, auth_version FROM users WHERE id = $1', [userId]);
   const row = result.rows[0];
-  return row?.is_active && isRole(row.role) && (decoded.av ?? 0) === (row.auth_version ?? 0) ? row : undefined;
+  const role = row && isRole(row.role) && roleNames[row.role];
+  return row?.is_active && role && (row.auth_version ?? 0) === expectedVersion ? row : undefined;
 }
 
 export function createAuthRouter(store?: session.Store) {
@@ -79,18 +68,29 @@ export function createAuthRouter(store?: session.Store) {
   router.use((req, res, next) => {
     if (req.method === 'POST') {
       const origin = req.get('Origin');
-      if (req.get('Sec-Fetch-Site') === 'cross-site' || origin && ![env.CORS_ORIGIN, ...(env.NODE_ENV === 'production' ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173'])].includes(origin)) {
+      if (req.get('Sec-Fetch-Site') === 'cross-site' || origin && !allowedBrowserOrigins.includes(origin)) {
         res.status(403).json(ApiResponse.error('Request origin is not allowed.', 'FORBIDDEN')); return;
       }
     }
     next();
   });
   router.use(createPasswordResetRouter());
-  router.post('/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false, message: ApiResponse.error('Too many sign-in attempts. Please try again later.', 'RATE_LIMITED') }), async (req, res) => {
+  const tooManySignIns = ApiResponse.error('Too many sign-in attempts. Please try again later.', 'RATE_LIMITED');
+  // Per IP: caps how fast one client can try any accounts.
+  const loginLimitPerIp = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false, message: tooManySignIns });
+  // Per account: caps password guessing against one email spread across many IPs.
+  // Only failed attempts count, so a user who signs in successfully is never slowed down.
+  const loginLimitPerAccount = rateLimit({
+    windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: tooManySignIns,
+    skipSuccessfulRequests: true,
+    skip: req => typeof req.body?.email !== 'string',
+    keyGenerator: req => 'login-account:' + String(req.body.email).trim().toLowerCase(),
+  });
+  router.post('/login', loginLimitPerIp, loginLimitPerAccount, async (req, res) => {
     const parsed = credentialsSchema.safeParse(req.body);
     if (!parsed.success) { res.status(400).json(invalidFields(parsed.error, 'Enter a valid email and password.')); return; }
     try {
-      const result = await pool.query('SELECT id, email, password_hash, full_name, role, is_active, auth_version FROM users WHERE lower(email) = lower($1) LIMIT 1', [parsed.data.email]);
+      const result = await pool.query('SELECT id, email, password_hash, full_name, role, is_active, auth_version, organization_id FROM users WHERE lower(email) = lower($1) LIMIT 1', [parsed.data.email]);
       const row = result.rows[0];
       // Always perform a password hash comparison, including for unknown accounts.
       const matches = await compare(parsed.data.password, row?.password_hash ?? dummyHash);
@@ -101,6 +101,10 @@ export function createAuthRouter(store?: session.Store) {
       // Role-based login: the selected portal must match the account's assigned role.
       if (parsed.data.role && parsed.data.role !== row.role) {
         res.status(403).json(ApiResponse.error(`This account does not have ${roleNames[parsed.data.role]} access.`, 'ROLE_MISMATCH')); return;
+      }
+      // Every protected route refuses an account with no company, so do not start a session for one.
+      if (!row.organization_id) {
+        res.status(403).json(ApiResponse.error('Your account is not assigned to a company.', 'FORBIDDEN')); return;
       }
       await new Promise<void>((resolve, reject) => req.session.regenerate(error => error ? reject(error) : resolve()));
       req.session.userId = row.id;
@@ -150,15 +154,37 @@ export function createAuthRouter(store?: session.Store) {
     }
   });
   router.get(['/session', '/me'], async (req, res) => {
-    if (!req.session.userId && bearerToken(req)) {
-      try { const row = await authenticatedUser(req); if (row) { res.json(ApiResponse.success({user:publicUser(row)})); return; } } catch { /* Invalid bearer tokens are unauthenticated. */ }
+    const token = bearerToken(req);
+    if (token !== undefined) {
+      let verified: { userId?: string; authVersion: number };
+      try {
+        verified = verifyAccessToken(token);
+      } catch (error) {
+        const mapped = jwtAuthError(error);
+        res.status(401).json(ApiResponse.error(mapped.message, mapped.code));
+        return;
+      }
+      if (!verified.userId) {
+        res.status(401).json(ApiResponse.error('Authentication required.', 'UNAUTHENTICATED'));
+        return;
+      }
+      try {
+        const row = await findActiveUserByVersion(verified.userId, verified.authVersion);
+        if (!row) {
+          res.status(401).json(ApiResponse.error('Authentication required.', 'UNAUTHENTICATED'));
+          return;
+        }
+        res.json(ApiResponse.success({ user: publicUser(row) }));
+      } catch {
+        res.status(503).json(ApiResponse.error('Session service is unavailable.', 'AUTH_UNAVAILABLE'));
+      }
+      return;
     }
+
     if (!req.session.userId) { res.status(401).json(ApiResponse.error('Authentication required.', 'UNAUTHENTICATED')); return; }
     try {
-      const result = await pool.query('SELECT id, email, full_name, role, is_active, auth_version FROM users WHERE id = $1', [req.session.userId]);
-      const row = result.rows[0];
-      const role = row && isRole(row.role) && roleNames[row.role];
-      if (!row?.is_active || !role || (row.auth_version ?? 0) !== (req.session.authVersion ?? 0)) {
+      const row = await findActiveUserByVersion(req.session.userId, req.session.authVersion ?? 0);
+      if (!row) {
         await new Promise<void>((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));
         res.clearCookie(cookieName, { path: cookie.path, httpOnly: cookie.httpOnly, secure: cookie.secure, sameSite: cookie.sameSite });
         res.status(401).json(ApiResponse.error('Authentication required.', 'UNAUTHENTICATED')); return;
@@ -167,8 +193,37 @@ export function createAuthRouter(store?: session.Store) {
     } catch { res.status(503).json(ApiResponse.error('Session service is unavailable.', 'AUTH_UNAVAILABLE')); }
   });
   router.post('/logout', async (req, res) => {
-    try { const userId=req.session.userId ?? (await authenticatedUser(req))?.id; if (userId) await pool.query('UPDATE users SET auth_version=auth_version+1 WHERE id=$1', [userId]); }
-    catch { res.status(503).json(ApiResponse.error('Unable to sign out. Please try again.', 'AUTH_UNAVAILABLE')); return; }
+    const token = bearerToken(req);
+    let verifiedBearer: { userId: string; authVersion: number } | undefined;
+    if (token !== undefined) {
+      try {
+        const verified = verifyAccessToken(token);
+        if (!verified.userId) {
+          res.status(401).json(ApiResponse.error('Authentication required.', 'INVALID_TOKEN'));
+          return;
+        }
+        verifiedBearer = { userId: verified.userId, authVersion: verified.authVersion };
+      } catch (error) {
+        const mapped = jwtAuthError(error);
+        res.status(401).json(ApiResponse.error(mapped.message, mapped.code));
+        return;
+      }
+    }
+    try {
+      let userId = req.session.userId;
+      if (verifiedBearer) {
+        const activeUser = await findActiveUserByVersion(verifiedBearer.userId, verifiedBearer.authVersion);
+        if (!activeUser) {
+          res.status(401).json(ApiResponse.error('Authentication required.', 'UNAUTHENTICATED'));
+          return;
+        }
+        userId = activeUser.id;
+      }
+      if (userId) await pool.query('UPDATE users SET auth_version=auth_version+1 WHERE id=$1', [userId]);
+    } catch {
+      res.status(503).json(ApiResponse.error('Unable to sign out. Please try again.', 'AUTH_UNAVAILABLE'));
+      return;
+    }
     req.session.destroy(error => {
       if (error) { res.status(503).json(ApiResponse.error('Unable to sign out. Please try again.', 'AUTH_UNAVAILABLE')); return; }
       res.clearCookie(cookieName, { path: cookie.path, httpOnly: cookie.httpOnly, secure: cookie.secure, sameSite: cookie.sameSite });

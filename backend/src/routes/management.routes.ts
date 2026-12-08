@@ -2,7 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { compare,hash } from 'bcryptjs';
 import { pool,withTransaction } from '../config/database';
-import { env } from '../config/env';
+import { allowedBrowserOrigins } from '../config/env';
 import { ApiResponse } from '../utils/apiResponse';
 import { requireAuth } from '../middleware/authenticate';
 import { createAdminRouter } from './admin.routes';
@@ -20,7 +20,7 @@ export function createManagementRouter(sessionMiddleware:RequestHandler) {
  r.use((req,res,next)=>{
   if(!['GET','HEAD','OPTIONS'].includes(req.method)) {
    const origin=req.get('Origin');
-   if(origin && ![env.CORS_ORIGIN,...(env.NODE_ENV==='production'?[]:['http://localhost:5173','http://127.0.0.1:5173'])].includes(origin) || req.get('Sec-Fetch-Site')==='cross-site') {res.status(403).json(ApiResponse.error('Request origin is not allowed.','FORBIDDEN'));return;}
+   if(origin && !allowedBrowserOrigins.includes(origin) || req.get('Sec-Fetch-Site')==='cross-site') {res.status(403).json(ApiResponse.error('Request origin is not allowed.','FORBIDDEN'));return;}
    if(!req.is('application/json')) {res.status(415).json(ApiResponse.error('JSON request data is required.','INVALID_CONTENT_TYPE'));return;}
   }
   next();

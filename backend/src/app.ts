@@ -6,7 +6,7 @@ import { createDefaultSessionStore, createSessionMiddleware } from './middleware
 import express, { Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { env } from './config/env';
+import { allowedBrowserOrigins, env } from './config/env';
 import { requestLogger } from './middleware/requestLogger';
 import { errorHandler } from './middleware/errorHandler';
 import { rootRouter } from './routes';
@@ -27,7 +27,7 @@ export function createApp(sessionStore?: session.Store): Express {
   // CORS configuration
   app.use(
     cors({
-      origin: [env.CORS_ORIGIN, 'http://localhost:5173', 'http://127.0.0.1:5173'],
+      origin: [...allowedBrowserOrigins],
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],

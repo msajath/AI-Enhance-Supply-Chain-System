@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import jwt, { JwtPayload, TokenExpiredError } from 'jsonwebtoken';
+import jwt, { TokenExpiredError } from 'jsonwebtoken';
 import { env } from '../config/env';
 import { ApiResponse } from '../utils/apiResponse';
 import { logger } from '../utils/logger';
@@ -23,9 +23,36 @@ declare global {
   }
 }
 
-function bearerToken(req: Request): string | undefined {
+/** Extract a Bearer token from the Authorization header (case-insensitive scheme per RFC 9110). */
+export function bearerToken(req: Request): string | undefined {
   const header = req.get('Authorization');
-  return header?.startsWith('Bearer ') ? header.slice(7).trim() : undefined;
+  if (!header) return undefined;
+  const match = header.match(/^\s*Bearer(?:\s+(.*))?$/i);
+  return match ? (match[1] ?? '').trim() : undefined;
+}
+
+/** Verify an HS256 access token against issuer, audience, and signing secret. */
+export function verifyAccessToken(token: string): { userId?: string; authVersion: number } {
+  const decoded = jwt.verify(token, env.JWT_SECRET, {
+    algorithms: ['HS256'],
+    issuer: env.JWT_ISSUER,
+    audience: env.JWT_AUDIENCE,
+  });
+  if (typeof decoded === 'string' || !decoded) {
+    return { userId: undefined, authVersion: 0 };
+  }
+  return {
+    userId: typeof decoded.sub === 'string' ? decoded.sub : undefined,
+    authVersion: typeof decoded.av === 'number' ? decoded.av : 0,
+  };
+}
+
+/** Map JWT verification errors to safe, consistent 401 responses. */
+export function jwtAuthError(error: unknown): { code: 'TOKEN_EXPIRED' | 'INVALID_TOKEN'; message: string } {
+  if (error instanceof TokenExpiredError) {
+    return { code: 'TOKEN_EXPIRED', message: 'Your session has expired. Please sign in again.' };
+  }
+  return { code: 'INVALID_TOKEN', message: 'Authentication required.' };
 }
 
 function unauthenticated(res: Response, code = 'UNAUTHENTICATED', message = 'Authentication required.') {
@@ -43,21 +70,14 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   let version = req.session?.authVersion ?? 0;
   const token = bearerToken(req);
 
-  if (token) {
+  if (token !== undefined) {
     try {
-      const decoded = jwt.verify(token, env.JWT_SECRET, {
-        algorithms: ['HS256'],
-        issuer: env.JWT_ISSUER,
-        audience: env.JWT_AUDIENCE,
-      }) as JwtPayload;
-      version = typeof decoded.av === 'number' ? decoded.av : 0;
-      userId = typeof decoded.sub === 'string' ? decoded.sub : undefined;
+      const verified = verifyAccessToken(token);
+      version = verified.authVersion;
+      userId = verified.userId;
     } catch (error) {
-      if (error instanceof TokenExpiredError) {
-        unauthenticated(res, 'TOKEN_EXPIRED', 'Your session has expired. Please sign in again.');
-      } else {
-        unauthenticated(res, 'INVALID_TOKEN');
-      }
+      const mapped = jwtAuthError(error);
+      unauthenticated(res, mapped.code, mapped.message);
       return;
     }
   } else {

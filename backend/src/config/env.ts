@@ -25,7 +25,11 @@ const envSchema = z.object({
     .default('false')
     .transform((val) => val === 'true'),
   JWT_SECRET: z.string().min(32).default('qorvenz_super_secret_jwt_key_sprint1_minimum_32_characters_long'),
-  JWT_EXPIRES_IN: z.string().default('15m'),
+  JWT_EXPIRES_IN: z
+    .string()
+    .trim()
+    .regex(/^\d+(ms|s|m|h|d|w|y)?$/i, 'JWT_EXPIRES_IN must be a valid duration (e.g. 15m, 1h, 900)')
+    .default('15m'),
   JWT_ISSUER: z.string().default('qorvenz-api'),
   JWT_AUDIENCE: z.string().default('qorvenz-web'),
 });
@@ -40,4 +44,17 @@ if (!parsed.success) {
 export const env = parsed.data;
 export type Env = z.infer<typeof envSchema>;
 
-if (env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || env.JWT_SECRET.startsWith('qorvenz_super_secret'))) throw new Error('Set a unique JWT_SECRET in production.');
+// The default JWT secret is public (it is in the repository and .env.example), so anyone
+// could forge tokens with it. Allow it only when NODE_ENV is explicitly set to development
+// or test; an unset NODE_ENV (which defaults to development above) does not count.
+const explicitNodeEnv = process.env.NODE_ENV;
+const usesPublicJwtSecret = !process.env.JWT_SECRET || env.JWT_SECRET.startsWith('qorvenz_super_secret');
+if (usesPublicJwtSecret && explicitNodeEnv !== 'development' && explicitNodeEnv !== 'test') {
+  throw new Error('Set a unique JWT_SECRET (at least 32 characters). The default secret is only allowed when NODE_ENV is development or test.');
+}
+
+/** Browser origins allowed to call the API; the local Vite dev server is never allowed in production. */
+export const allowedBrowserOrigins: readonly string[] = [
+  env.CORS_ORIGIN,
+  ...(env.NODE_ENV === 'production' ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173']),
+];
