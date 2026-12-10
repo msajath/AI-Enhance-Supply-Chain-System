@@ -34,5 +34,6 @@ describe('role navigation with existing backend contracts',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Save record'}));
   await waitFor(()=>expect(write).toHaveBeenCalledWith('admin/warehouses/w1',expect.objectContaining({cost_center_id:'c2',capacity:5}),'patch'));
  });
+ it.each(['/admin/materials','/warehouse/materials'])('%s needs catalog.read, which admins and warehouse managers hold (D-5)',path=>expect(navigationPermission(path)).toBe('catalog.read'));
  it('lists cost centres in the admin menu',()=>expect(nav.admin).toContainEqual({path:'/admin/cost-centers',label:'Cost centres'}));
 });

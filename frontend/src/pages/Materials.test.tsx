@@ -12,7 +12,7 @@ const mockMaterials = [
   { id: 'm4', code: 'MAT-STL-12', name: 'Reinforcement Steel 12mm', unit: 'tons', category: 'Steel', reorder_level: 30 },
 ];
 
-const ok = (rows: unknown) => Promise.resolve({ data: { success: true, data: { rows } } });
+const ok = (materials: unknown) => Promise.resolve({ data: { success: true, data: { materials, units: [], categories: [], conversions: [] } } });
 const httpError = (status: number, message = 'Access denied') =>
   new AxiosError(message, undefined, undefined, undefined, {
     status,
@@ -35,6 +35,14 @@ describe('MaterialsPage (AESCS-49)', () => {
     expect(await screen.findByText('Portland Cement Grade 43')).toBeInTheDocument();
     expect(screen.getByText('Reinforcement Steel 16mm')).toBeInTheDocument();
     expect(screen.getByText('River Sand Fine')).toBeInTheDocument();
+  });
+
+  it('reads the catalog through the catalog.read endpoint so admins can browse it (D-5)', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockReturnValue(ok(mockMaterials) as never);
+    render(<MaterialsPage />);
+
+    await screen.findByText('Portland Cement Grade 43');
+    expect(get).toHaveBeenCalledWith('/api/v1/procurement/catalog', expect.objectContaining({ withCredentials: true }));
   });
 
   it('filters materials by keyword (name and code)', async () => {

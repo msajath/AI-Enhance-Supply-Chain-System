@@ -22,11 +22,13 @@ export interface RegisterMaterialInput {
 }
 
 export async function fetchMaterials(signal?: AbortSignal, procurement = false): Promise<Material[]> {
-  const response = await apiClient.get<{ success: boolean; data: { rows: Material[] } }>(procurement?'/api/v1/procurement/materials':'/api/v1/warehouse/materials', {
-    withCredentials: true,
-    signal,
-  });
-  return response.data.data.rows;
+  if (procurement) {
+    const response = await apiClient.get<{ success: boolean; data: { rows: Material[] } }>('/api/v1/procurement/materials', { withCredentials: true, signal });
+    return response.data.data.rows;
+  }
+  // The catalog page reads with catalog.read (held by admins and warehouse managers), not inventory.read.
+  const response = await apiClient.get<{ success: boolean; data: { materials: Material[] } }>('/api/v1/procurement/catalog', { withCredentials: true, signal });
+  return response.data.data.materials;
 }
 
 export async function registerMaterial(data: RegisterMaterialInput): Promise<Material> {
