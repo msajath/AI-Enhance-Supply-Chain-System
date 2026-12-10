@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
+import { DialogScrim } from './Management';
 import { fetchMaterials, registerMaterial, materialErrorMessage, type Material } from '../services/materials';
 import { EmptyState, ErrorState, LoadingRows } from './orgShared';
 
@@ -340,7 +341,7 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
       </div>
 
       {showModal && (
-        <div className="scrim" onClick={() => !registering && setShowModal(false)} role="presentation">
+        <DialogScrim onClose={() => !registering && setShowModal(false)}>
           <div
             className="manage-dialog"
             role="dialog"
@@ -444,7 +445,7 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
               </div>
             </form>
           </div>
-        </div>
+        </DialogScrim>
       )}
     </section>
   );

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { DialogScrim } from './Management';
 import {
   fetchRequisitions,
   createRequisition,
@@ -619,7 +620,7 @@ export function RequisitionsPage({ isApprover = false, canCreate = true, canList
 
       {/* Requisition Line Items Details Modal */}
       {viewingRequisition && (
-        <div className="scrim" onClick={() => setViewingRequisition(null)} role="presentation">
+        <DialogScrim onClose={() => setViewingRequisition(null)}>
           <div
             className="manage-dialog"
             role="dialog"
@@ -683,12 +684,12 @@ export function RequisitionsPage({ isApprover = false, canCreate = true, canList
               </button>
             </div>
           </div>
-        </div>
+        </DialogScrim>
       )}
 
       {/* Approver Decision Modal */}
       {selectedRequest && decisionAction && (
-        <div className="scrim" onClick={() => !decisionSubmitting && setSelectedRequest(null)} role="presentation">
+        <DialogScrim onClose={() => !decisionSubmitting && setSelectedRequest(null)}>
           <div
             className="manage-dialog"
             role="dialog"
@@ -805,7 +806,7 @@ export function RequisitionsPage({ isApprover = false, canCreate = true, canList
               </div>
             </form>
           </div>
-        </div>
+        </DialogScrim>
       )}
     </section>
   );

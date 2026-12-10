@@ -1,10 +1,16 @@
 import { useEffect,useRef,useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { read,write,errorMessage,type Context,type Row } from '../services/management';
 import { resources,type Field,type Resource } from './managementConfig';
 import { StatusPill } from './orgShared';
 const label=(key:string)=>key.replace(/_ids?$/,'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
 function show(v:unknown):string {if(v===null||v===undefined||v==='')return '-';if(typeof v==='boolean')return v?'Yes':'No';if(Array.isArray(v))return v.map(show).join(', ');if(typeof v==='object')return Object.entries(v).map(([k,v])=>`${label(k)}: ${show(v)}`).join(' · ');if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v))return new Date(v).toLocaleString();return String(v);}
+/** Backdrop for in-page dialogs, rendered on <body> so no page ancestor can clip it or stack above it. */
+export function DialogScrim({onClose,children}:{onClose:()=>void;children:ReactNode}) {
+ return createPortal(<div className="dialog-scrim" onClick={onClose} role="presentation">{children}</div>,document.body);
+}
+
 export function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:ReactNode}) {
  const dialog=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const d=dialog.current;if(d?.showModal)d.showModal();else d?.setAttribute('open','');return()=>{if(d?.open&&d.close)d.close();};},[]);

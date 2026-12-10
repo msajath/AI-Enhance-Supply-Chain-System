@@ -1,6 +1,7 @@
 import QuoteComparison from './QuoteComparison';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { read, write, errorMessage, type Context, type Row } from '../services/management';
+import { normalizeApiError } from '../services/apiError';
 import { DataTable } from './Management';
 
 type Mode='purchasing'|'supplier'|'policies';
@@ -8,19 +9,20 @@ type Item=Row & {quantity:number|string;unit_price?:number|string;material_name?
 type Document=Row & {items?:Item[]};
 const list=(path:string)=>read<{rows:Document[]}>('procurement/'+path+(['requisitions','approval-policies'].includes(path)?'?view=workspace':'')).then(d=>d.rows);
 const name=(row:Row)=>String(row.name??row.full_name??row.code??row.reference_no??'');
+const DUPLICATE_QUOTATION='You have already submitted a quotation for this RFQ.';
 const day=(value:unknown)=>String(value??'').slice(0,10);
 const total=(row:Document)=>row.items?.reduce((sum,item)=>sum+Number(item.quantity)*Number(item.unit_price??0),0)??0;
 
 export default function ProcurementWorkspace({mode,permissions,context}:{mode:Mode;permissions:readonly string[];context:Context}) {
  const can=(permission:string)=>permissions.includes(permission);
  const [data,setData]=useState<Record<string,Document[]>>({}),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState(''),[revision,setRevision]=useState(0),[busy,setBusy]=useState(false);
- const flight=useRef(false);
+ const flight=useRef(false),carriedError=useRef('');
  const [pr,setPr]=useState(''),[due,setDue]=useState(''),[invited,setInvited]=useState<string[]>([]);
  const [rfq,setRfq]=useState(''),[valid,setValid]=useState(''),[lead,setLead]=useState(''),[terms,setTerms]=useState(''),[prices,setPrices]=useState<Record<string,string>>({});
  const [quotation,setQuotation]=useState(''),[reference,setReference]=useState(''),[comments,setComments]=useState<Record<string,string>>({});
  const [project,setProject]=useState(''),[kind,setKind]=useState('REQUISITION'),[reviewer,setReviewer]=useState(''),[active,setActive]=useState(true),[supplier,setSupplier]=useState(''),[account,setAccount]=useState(''); const [maximum,setMaximum]=useState('');
  useEffect(()=>{
-  let live=true;setLoading(true);setError('');setData({});
+  let live=true;setLoading(true);setError(carriedError.current);carriedError.current='';setData({});
   const tasks:[string,Promise<Document[]>][]=[];
   if(mode==='purchasing'){
    if(permissions.includes('requisition.read'))tasks.push(['requisitions',list('requisitions')]);
@@ -40,9 +42,15 @@ export default function ProcurementWorkspace({mode,permissions,context}:{mode:Mo
  },[mode,revision,permissions]);
  const run=async(path:string,body:unknown,method:'post'|'put'='post',reset?:()=>void)=>{
   if(flight.current)return;flight.current=true;setBusy(true);setError('');setMessage('');
-  try{await write('procurement/'+path,body,method);setMessage('Saved successfully.');reset?.();setRevision(v=>v+1);}catch(e){setError(errorMessage(e));}finally{flight.current=false;setBusy(false);}
+  try{await write('procurement/'+path,body,method);setMessage('Saved successfully.');reset?.();setRevision(v=>v+1);}catch(e){
+   // Another tab or a double send already quoted this RFQ: explain it and reload so the RFQ shows as quoted.
+   const duplicate=normalizeApiError(e).code==='QUOTATION_ALREADY_SUBMITTED';
+   if(duplicate){carriedError.current=DUPLICATE_QUOTATION;setRfq('');setPrices({});setRevision(v=>v+1);}
+   setError(duplicate?DUPLICATE_QUOTATION:errorMessage(e));
+  }finally{flight.current=false;setBusy(false);}
  };
  const submitRFQ=(event:FormEvent)=>{event.preventDefault();if(!invited.length){setError('Select at least one active supplier.');return;}void run('rfqs',{requisition_id:pr,due_date:due,supplier_ids:invited},'post',()=>{setPr('');setDue('');setInvited([]);});};
+ const quoted=new Set((data.quotations??[]).map(q=>String(q.rfq_id)));
  const selectedRFQ=data.rfqs?.find(r=>r.id===rfq);
  const submitQuotation=(event:FormEvent)=>{event.preventDefault();const items=selectedRFQ?.items??[];
   if(!items.length||items.some(i=>prices[i.id]===''||prices[i.id]===undefined||!Number.isFinite(Number(prices[i.id]))||Number(prices[i.id])<0)){setError('Enter a non-negative unit price for every requested material.');return;}
@@ -56,17 +64,17 @@ export default function ProcurementWorkspace({mode,permissions,context}:{mode:Mo
  return <section className="manage-page">
   <header className="manage-page-header"><div><h1>{mode==='supplier'?'Supplier workspace':mode==='policies'?'Procurement approval settings':'Purchasing workspace'}</h1><p>{mode==='supplier'?'Respond to your invited requests and view your approved orders.':mode==='policies'?'Assign an independent reviewer to each project and document type.':'Request supplier quotations, compare prices and create purchase orders.'}</p></div><button type="button" className="button button-outline" disabled={loading||busy} onClick={()=>setRevision(v=>v+1)}>Refresh</button></header>
   {error&&<p role="alert" className="form-error">{error}</p>}{message&&<p role="status" className="form-success">{message}</p>}
-  {loading?<p role="status">Loading procurement recordsâ€¦</p>:<>
+  {loading?<p role="status">Loading procurement records…</p>:<>
    {mode==='purchasing'&&<>
     {can('rfq.create')&&<section className="manage-card"><h2>Request quotations</h2><form className="manage-form" onSubmit={submitRFQ}>
-     <label className="manage-field">Approved requisition<select required value={pr} onChange={e=>setPr(e.target.value)}><option value="">Select an approved requisition</option>{data.requisitions?.filter(r=>r.status==='APPROVED').map(r=><option key={r.id} value={r.id}>{String(r.code)} â€” {String(r.project_name)}</option>)}</select></label>
+     <label className="manage-field">Approved requisition<select required value={pr} onChange={e=>setPr(e.target.value)}><option value="">Select an approved requisition</option>{data.requisitions?.filter(r=>r.status==='APPROVED').map(r=><option key={r.id} value={r.id}>{String(r.code)} — {String(r.project_name)}</option>)}</select></label>
      <label className="manage-field">Response deadline<input required type="date" value={due} onChange={e=>setDue(e.target.value)}/></label>
      <fieldset><legend>Invite active suppliers</legend>{data.suppliers?.filter(s=>s.status==='ACTIVE').map(s=><label className="manage-checkbox" key={s.id}><input type="checkbox" checked={invited.includes(s.id)} onChange={e=>setInvited(v=>e.target.checked?[...v,s.id]:v.filter(id=>id!==s.id))}/>{name(s)}</label>)}{!data.suppliers?.some(s=>s.status==='ACTIVE')&&<p>No active suppliers are available.</p>}</fieldset>
      <button className="button button-primary" disabled={busy}>Send quotation request</button>
     </form></section>}
     {can('quotation.read')&&<QuoteComparison quotations={data.quotations??[]} rfqs={data.rfqs??[]}/>}
     {can('purchase_order.create')&&<section className="manage-card"><h2>Create purchase order</h2><form className="manage-form" onSubmit={e=>{e.preventDefault();void run('purchase-orders',{quotation_id:quotation,reference_no:reference.trim()},'post',()=>{setQuotation('');setReference('');});}}>
-     <label className="manage-field">Supplier quotation<select required value={quotation} onChange={e=>setQuotation(e.target.value)}><option value="">Select a quotation</option>{data.quotations?.map(q=><option key={q.id} value={q.id}>{String(q.requisition_code)} â€” {String(q.supplier_name)} â€” {total(q).toFixed(2)} â€” {String(q.lead_time_days)} days</option>)}</select></label>
+     <label className="manage-field">Supplier quotation<select required value={quotation} onChange={e=>setQuotation(e.target.value)}><option value="">Select a quotation</option>{data.quotations?.map(q=><option key={q.id} value={q.id}>{String(q.requisition_code)} — {String(q.supplier_name)} — {total(q).toFixed(2)} — {String(q.lead_time_days)} days</option>)}</select></label>
      <label className="manage-field">Order reference<input required maxLength={255} value={reference} onChange={e=>setReference(e.target.value)}/></label>{selectedQuote&&<p>Selected supplier: {String(selectedQuote.supplier_name)}. Quoted total: {total(selectedQuote).toFixed(2)}.</p>}
      <p>The order will wait for its assigned independent reviewer.</p><button className="button button-primary" disabled={busy}>Submit order for approval</button>
     </form></section>}
@@ -74,9 +82,9 @@ export default function ProcurementWorkspace({mode,permissions,context}:{mode:Mo
     {can('purchase_order.read')&&<section className="manage-card"><h2>Purchase orders</h2><DataTable rows={data.orders??[]} columns={['reference_no','supplier_name','project_id','total_value','status']} refs={{projects:context.projects}}/></section>}
    </>}
    {mode==='supplier'&&<>
-    <section className="manage-card"><h2>Invited quotation requests</h2><DataTable rows={(data.rfqs??[]).map(r=>({...r,due_date:day(r.due_date)}))} columns={['requisition_code','due_date']} actions={row=>can('quotation.supplier.submit')?<button className="button button-outline" onClick={()=>{setRfq(row.id);setPrices({});}}>Prepare quotation</button>:null}/></section>
+    <section className="manage-card"><h2>Invited quotation requests</h2><DataTable rows={(data.rfqs??[]).map(r=>({...r,due_date:day(r.due_date)}))} columns={['requisition_code','due_date']} actions={row=>!can('quotation.supplier.submit')?null:quoted.has(row.id)?<span>Quotation submitted</span>:<button className="button button-outline" onClick={()=>{setRfq(row.id);setPrices({});}}>Prepare quotation</button>}/></section>
     {can('quotation.supplier.submit')&&<section className="manage-card"><h2>Submit quotation</h2><form className="manage-form" onSubmit={submitQuotation}>
-     <label className="manage-field">Invited request<select required value={rfq} onChange={e=>{setRfq(e.target.value);setPrices({});}}><option value="">Select an invited request</option>{data.rfqs?.map(r=><option key={r.id} value={r.id}>{String(r.requisition_code)} â€” due {day(r.due_date)}</option>)}</select></label>
+     <label className="manage-field">Invited request<select required value={rfq} onChange={e=>{setRfq(e.target.value);setPrices({});}}><option value="">Select an invited request</option>{data.rfqs?.map(r=><option key={r.id} value={r.id} disabled={quoted.has(r.id)}>{String(r.requisition_code)} — due {day(r.due_date)}{quoted.has(r.id)?' (quotation already submitted)':''}</option>)}</select></label>
      {selectedRFQ?.items?.map(i=><label className="manage-field" key={i.id}>Unit price for {i.material_name??i.material_code} ({String(i.quantity)} {i.unit})<input required type="number" min="0" max="999999999" step="0.01" value={prices[i.id]??''} onChange={e=>setPrices(v=>({...v,[i.id]:e.target.value}))}/></label>)}
      <label className="manage-field">Valid until<input required type="date" value={valid} onChange={e=>setValid(e.target.value)}/></label>
      <label className="manage-field">Lead time in days<input required type="number" min="0" max="3650" step="1" value={lead} onChange={e=>setLead(e.target.value)}/></label>

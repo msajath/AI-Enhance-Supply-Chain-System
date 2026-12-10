@@ -28,6 +28,23 @@ describe('procurement workspace real handlers with mocked transport',()=>{
   await user.selectOptions(await screen.findByLabelText('Invited request'),'rfq-1');await user.type(screen.getByLabelText('Unit price for Portland Cement (5 bags)'),'4.25');await user.type(screen.getByLabelText('Valid until'),'2028-01-10');await user.type(screen.getByLabelText('Lead time in days'),'3');await user.type(screen.getByLabelText('Delivery terms'),'Deliver to the project store');await user.click(screen.getByRole('button',{name:'Submit supplier quotation'}));
   await waitFor(()=>expect(write).toHaveBeenCalledWith('procurement/supplier/quotations',{rfq_id:'rfq-1',valid_until:'2028-01-10',lead_time_days:3,delivery_terms:'Deliver to the project store',items:[{requisition_item_id:'item-1',quantity:5,unit_price:4.25}]},'post'));
  });
+ it('does not offer an RFQ the supplier has already quoted',async()=>{
+  vi.mocked(read).mockImplementation(async path=>({rows:path==='procurement/supplier/quotations'?[{id:'q-1',rfq_id:'rfq-1',items:[]}]:fixtures[path]??[]}) as never);
+  render(<ProcurementWorkspace mode="supplier" permissions={['rfq.supplier.read','quotation.supplier.submit']} context={context}/>);
+  expect(await screen.findByText('Quotation submitted')).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Prepare quotation'})).not.toBeInTheDocument();
+  expect(screen.getByRole('option',{name:/PR-42.*quotation already submitted/})).toBeDisabled();
+ });
+ it('explains a duplicate quotation conflict and reloads the list',async()=>{
+  const {ApiError}=await import('../services/apiError');
+  vi.mocked(write).mockRejectedValue(new ApiError('The change conflicts with existing data. Please review it.','http',409,'QUOTATION_ALREADY_SUBMITTED'));
+  const user=userEvent.setup();render(<ProcurementWorkspace mode="supplier" permissions={['rfq.supplier.read','quotation.supplier.submit']} context={context}/>);
+  await user.selectOptions(await screen.findByLabelText('Invited request'),'rfq-1');await user.type(screen.getByLabelText('Unit price for Portland Cement (5 bags)'),'4');await user.type(screen.getByLabelText('Valid until'),'2028-01-10');await user.type(screen.getByLabelText('Lead time in days'),'3');
+  const reads=vi.mocked(read).mock.calls.length;await user.click(screen.getByRole('button',{name:'Submit supplier quotation'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('You have already submitted a quotation for this RFQ.');
+  await waitFor(()=>expect(vi.mocked(read).mock.calls.length).toBeGreaterThan(reads));
+  expect(await screen.findByRole('alert')).toHaveTextContent('You have already submitted a quotation for this RFQ.');
+ });
  it('displays server rejection without claiming a successful order',async()=>{
   vi.mocked(write).mockRejectedValue(new Error('Quotation has expired.'));const user=userEvent.setup();render(<ProcurementWorkspace mode="purchasing" permissions={['quotation.read','purchase_order.create']} context={context}/>);
   await user.selectOptions(await screen.findByLabelText('Supplier quotation'),'quote-1');await user.type(screen.getByLabelText('Order reference'),'PO-42');await user.click(screen.getByRole('button',{name:'Submit order for approval'}));expect(await screen.findByRole('alert')).toHaveTextContent('Quotation has expired.');expect(screen.queryByText('Saved successfully.')).not.toBeInTheDocument();

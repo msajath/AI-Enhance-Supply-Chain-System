@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { DialogScrim } from './Management';
 import {
   createProject,
   createSite,
@@ -479,7 +480,7 @@ export function ProjectFormModal({
   onSuccess?: (project: Project) => void;
 }) {
   return (
-    <div className="scrim" onClick={onClose} role="presentation">
+    <DialogScrim onClose={onClose}>
       <div
         className="manage-dialog"
         role="dialog"
@@ -502,7 +503,7 @@ export function ProjectFormModal({
           }}
         />
       </div>
-    </div>
+    </DialogScrim>
   );
 }
 
@@ -520,7 +521,7 @@ export function SiteFormModal({
   onSuccess?: (site: Site) => void;
 }) {
   return (
-    <div className="scrim" onClick={onClose} role="presentation">
+    <DialogScrim onClose={onClose}>
       <div
         className="manage-dialog"
         role="dialog"
@@ -545,7 +546,7 @@ export function SiteFormModal({
           }}
         />
       </div>
-    </div>
+    </DialogScrim>
   );
 }
 
