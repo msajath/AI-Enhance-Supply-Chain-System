@@ -1,4 +1,4 @@
-import { useEffect,useRef,useState, type ReactNode } from 'react';
+import { createContext,useContext,useEffect,useRef,useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { read,write,errorMessage,type Context,type Row } from '../services/management';
@@ -6,9 +6,43 @@ import { resources,type Field,type Resource } from './managementConfig';
 import { StatusPill } from './orgShared';
 const label=(key:string)=>key.replace(/_ids?$/,'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
 function show(v:unknown):string {if(v===null||v===undefined||v==='')return '-';if(typeof v==='boolean')return v?'Yes':'No';if(Array.isArray(v))return v.map(show).join(', ');if(typeof v==='object')return Object.entries(v).map(([k,v])=>`${label(k)}: ${show(v)}`).join(' · ');if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v))return new Date(v).toLocaleString();return String(v);}
-/** Backdrop for in-page dialogs, rendered on <body> so no page ancestor can clip it or stack above it. */
+const FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+// Open scrims with their nesting depth: only the deepest handles Escape/Tab, so a nested dialog closes alone.
+// Depth comes from context because child effects run before parent effects on a shared mount.
+const ScrimDepth=createContext(0);
+const openScrims:{depth:number}[]=[];
+let pageOverflow='';
+const topScrim=()=>openScrims.reduce<{depth:number}|undefined>((top,s)=>!top||s.depth>=top.depth?s:top,undefined);
+/**
+ * Backdrop for in-page dialogs, rendered on <body> so no page ancestor can clip it or stack above it.
+ * Gives the child role="dialog" the keyboard behaviour a native modal has: focus moves in, Tab stays
+ * inside, Escape calls onClose, focus returns to the opener and page scroll is locked while open.
+ * onClose decides whether closing is allowed (e.g. not while a request is in flight).
+ */
 export function DialogScrim({onClose,children}:{onClose:()=>void;children:ReactNode}) {
- return createPortal(<div className="dialog-scrim" onClick={onClose} role="presentation">{children}</div>,document.body);
+ const scrim=useRef<HTMLDivElement>(null),close=useRef(onClose),depth=useContext(ScrimDepth)+1;
+ close.current=onClose;
+ useEffect(()=>{
+  const opener=document.activeElement as HTMLElement|null;
+  const dialog=scrim.current?.querySelector<HTMLElement>('[role="dialog"]');
+  const token={depth};
+  if(!openScrims.length){pageOverflow=document.body.style.overflow;document.body.style.overflow='hidden';}
+  openScrims.push(token);
+  if(dialog){dialog.setAttribute('aria-modal','true');if(!dialog.hasAttribute('tabindex'))dialog.setAttribute('tabindex','-1');if(topScrim()===token)(dialog.querySelector<HTMLElement>(FOCUSABLE)??dialog).focus();}
+  const onKey=(e:KeyboardEvent)=>{
+   if(topScrim()!==token)return;
+   if(e.key==='Escape'){e.preventDefault();close.current();return;}
+   if(e.key!=='Tab'||!dialog)return;
+   const items=[...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)];
+   if(!items.length){e.preventDefault();dialog.focus();return;}
+   const first=items[0],last=items[items.length-1],active=document.activeElement;
+   if(e.shiftKey&&(active===first||active===dialog)){e.preventDefault();last.focus();}
+   else if(!e.shiftKey&&active===last){e.preventDefault();first.focus();}
+  };
+  document.addEventListener('keydown',onKey);
+  return()=>{document.removeEventListener('keydown',onKey);openScrims.splice(openScrims.indexOf(token),1);if(!openScrims.length)document.body.style.overflow=pageOverflow;if(opener&&document.contains(opener))opener.focus();};
+ },[depth]);
+ return createPortal(<ScrimDepth.Provider value={depth}><div ref={scrim} className="dialog-scrim" onClick={e=>{if(e.target===e.currentTarget)close.current();}} role="presentation">{children}</div></ScrimDepth.Provider>,document.body);
 }
 
 export function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:ReactNode}) {
