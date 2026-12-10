@@ -45,7 +45,7 @@ describe.skipIf(!enabled)('AESCS-32 frontend client against the real backend (re
  it('rejects unknown-account login without expiring or redirecting a session',async()=>{
   startSession();const expired=vi.fn(),remove=onSessionExpired(expired);
   try{
-   await expect(login({email:`${randomUUID()}@example.invalid`,password:randomUUID()})).rejects.toMatchObject({status:401,code:'INVALID_CREDENTIALS'});
+   await expect(login({identifier:`${randomUUID()}@example.invalid`,password:randomUUID()})).rejects.toMatchObject({status:401,code:'INVALID_CREDENTIALS'});
    expect(expired).not.toHaveBeenCalled();
   }finally{remove();}
  });

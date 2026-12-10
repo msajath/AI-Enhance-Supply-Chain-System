@@ -40,6 +40,12 @@ const DEMO_ACCOUNTS = DEMO_PASSWORDS ? [
   })),
 ] : [];
 
+// An identifier with '@' is an email; anything else must be a username (same rule as the API and migration 014).
+const isLoginIdentifier = (value: string) => {
+  const id = value.trim().toLowerCase();
+  return id.includes('@') ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id) : /^[a-z0-9._-]{3,32}$/.test(id);
+};
+
 export default function LoginPage({ onSignIn, sessionError, email, setEmail, theme, toggleTheme }: { onSignIn: (user: AuthUser) => void; sessionError: string; email: string; setEmail: (value: string) => void; theme: Theme; toggleTheme: () => void }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -64,7 +70,7 @@ export default function LoginPage({ onSignIn, sessionError, email, setEmail, the
     event.preventDefault();
     if (submitting.current) return;
     const next = {
-      email: !email.trim() ? 'Email is required.' : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? 'Enter a valid email address.' : '',
+      email: !email.trim() ? 'Email or username is required.' : !isLoginIdentifier(email) ? 'Enter a valid email or username.' : '',
       password: !password ? 'Password is required.' : '',
     };
     setErrors(next);
@@ -75,7 +81,7 @@ export default function LoginPage({ onSignIn, sessionError, email, setEmail, the
     }
     submitting.current = true;
     setLoading(true);
-    const credentials = { email: email.trim(), password, ...(selectedPortal ? { role: selectedPortal } : {}) };
+    const credentials = { identifier: email.trim().toLowerCase(), password, ...(selectedPortal ? { role: selectedPortal } : {}) };
     setPassword('');
     try { onSignIn(await login(credentials)); }
     catch (error) { setLoginError(loginErrorMessage(error)); }
@@ -123,8 +129,8 @@ export default function LoginPage({ onSignIn, sessionError, email, setEmail, the
         <small className="field-hint">Your account must already have the selected role.</small>
       </div>
       <div className="field">
-        <label htmlFor="login-email">Work email</label>
-        <input id="login-email" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} disabled={loading} type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com"/>
+        <label htmlFor="login-email">Email or username</label>
+        <input id="login-email" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} disabled={loading} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com or username"/>
         {errors.email && <p id="email-error" className="field-error" role="alert">{errors.email}</p>}
       </div>
       <div className="field">

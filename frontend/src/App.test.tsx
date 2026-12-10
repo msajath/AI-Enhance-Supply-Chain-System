@@ -20,7 +20,7 @@ function restored() { get.mockImplementation(async url=>({data:{success:true,dat
 beforeEach(() => { endSession(); window.history.replaceState({},'', '/login'); post.mockReset();get.mockImplementation(async url=>{if(String(url).includes('/auth/'))throw failure(401);return {data:{success:true,data:otherData(String(url))}};}); localStorage.clear(); });
 async function fill() {
   const keyboard = userEvent.setup();
-  await keyboard.type(screen.getByLabelText('Work email'), 'member@example.com');
+  await keyboard.type(screen.getByLabelText('Email or username'), 'member@example.com');
   await keyboard.type(screen.getByLabelText('Password'), 'entered-secret');
   return keyboard;
 }
@@ -34,38 +34,47 @@ describe('login', () => {
     await userEvent.selectOptions(selector, 'FLEET_MANAGER');
     await fill(); submit();
     await screen.findByRole('heading', { name: /Good (morning|afternoon|evening), Test/ });
-    expect(post).toHaveBeenCalledWith('/api/v1/auth/login', { email: user.email, password: 'entered-secret', role: 'FLEET_MANAGER' }, { withCredentials: true });
+    expect(post).toHaveBeenCalledWith('/api/v1/auth/login', { identifier: user.email, password: 'entered-secret', role: 'FLEET_MANAGER' }, { withCredentials: true });
   });
   it('renders branding and accessible fields without demo credentials or role assignment', async () => {
     await renderLogin();
     expect(screen.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible();
-    expect(screen.getByLabelText('Work email')).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText('Email or username')).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText('Email or username')).toHaveAttribute('type', 'text');
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
     expect(screen.queryByText('Use demo login')).not.toBeInTheDocument();
     expect(screen.queryByText(/Good (morning|afternoon|evening),/)).not.toBeInTheDocument();
   });
   it('validates empty fields and focuses the email', async () => {
     await renderLogin(); submit();
-    expect(screen.getByText('Email is required.')).toBeVisible();
+    expect(screen.getByText('Email or username is required.')).toBeVisible();
     expect(screen.getByText('Password is required.')).toBeVisible();
-    expect(screen.getByLabelText('Work email')).toHaveFocus();
+    expect(screen.getByLabelText('Email or username')).toHaveFocus();
     expect(post).not.toHaveBeenCalled();
   });
-  it('validates email before calling the API', async () => {
-    await renderLogin(); await userEvent.type(screen.getByLabelText('Work email'), 'invalid'); submit();
-    expect(screen.getByText('Enter a valid email address.')).toBeVisible(); expect(post).not.toHaveBeenCalled();
+  it.each(['a b', 'name@invalid', 'ab'])('validates the identifier %j before calling the API', async value => {
+    await renderLogin(); await userEvent.type(screen.getByLabelText('Email or username'), value); submit();
+    expect(screen.getByText('Enter a valid email or username.')).toBeVisible(); expect(post).not.toHaveBeenCalled();
+  });
+  it('signs in with a username, sent lower-case as the identifier', async () => {
+    post.mockResolvedValue({ data: { success: true, data: { user } } });
+    await renderLogin();
+    await userEvent.type(screen.getByLabelText('Email or username'), 'Site.Lead');
+    await userEvent.type(screen.getByLabelText('Password'), 'entered-secret'); submit();
+    await screen.findByRole('heading', { name: /Good (morning|afternoon|evening), Test/ });
+    expect(post).toHaveBeenCalledWith('/api/v1/auth/login', { identifier: 'site.lead', password: 'entered-secret' }, { withCredentials: true });
   });
   it('sends credentials and renders the existing dashboard with the server role and name', async () => {
     post.mockResolvedValue({ data: { success: true, data: { user } } });
     await renderLogin(); await fill(); submit();
     await screen.findByRole('heading', { name: /Good (morning|afternoon|evening), Test/ });
-    expect(post).toHaveBeenCalledWith('/api/v1/auth/login', { email: user.email, password: 'entered-secret' }, { withCredentials: true });
+    expect(post).toHaveBeenCalledWith('/api/v1/auth/login', { identifier: user.email, password: 'entered-secret' }, { withCredentials: true });
     expect(screen.queryByRole('button', { name: 'Team' })).not.toBeInTheDocument();
     expect(localStorage.getItem('token')).toBeNull();
   });
   it.each([401, 403])('hides backend details for status %s', async status => {
     post.mockRejectedValue(failure(status)); await renderLogin(); await fill(); submit();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Email, username or password is incorrect.');
     expect(screen.getByLabelText('Password')).toHaveValue('');
     expect(screen.queryByText(/account exists/)).not.toBeInTheDocument();
   });
