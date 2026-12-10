@@ -45,7 +45,7 @@ describe('smoke: login', () => {
     const res = await request(app()).post('/api/v1/auth/login').send({ email: users.adminA.email, password: PASSWORD });
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ tokenType: 'Bearer', user: { email: users.adminA.email, role: 'Admin' } });
-    expect(res.headers['set-cookie']?.[0]).toMatch(/^qorvenz\.sid=.*HttpOnly/i);
+    expect(res.headers['set-cookie']?.find((c: string) => c.startsWith('qorvenz.sid='))).toMatch(/^qorvenz\.sid=.*HttpOnly/i);
     const me = await request(app()).get('/api/v1/auth/me').set('Authorization', `Bearer ${res.body.data.accessToken}`);
     expect(me.status).toBe(200);
     expect(me.body.data.user.email).toBe(users.adminA.email);

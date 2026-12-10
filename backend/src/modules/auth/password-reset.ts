@@ -3,7 +3,7 @@ import { randomBytes, createHash } from 'crypto';
 import { hash } from 'bcryptjs';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
-import nodemailer from 'nodemailer';
+import { deliver, formatEventTime, notify, passwordChangedEmail, securityEmail } from './security-mail';
 import { pool } from '../../config/database';
 import { ApiResponse } from '../../utils/apiResponse';
 import { logger } from '../../utils/logger';
@@ -28,23 +28,18 @@ export function recoveryConfig() {
 }
 
 export function recoveryEmail(url: string, minutes: number) {
-  const text = `Hello,\n\nWe received a request to reset your Qorvenz Tech password.\nUse this secure link to create a new password:\n${url}\n\nThis link expires in ${minutes} minutes.\nIf you did not request this change, ignore this email. If you suspect unauthorized activity, contact your system administrator.\n\nQorvenz Tech Support`;
-  return { subject: 'Reset Your Qorvenz Tech Password', text, html: `<p>Hello,</p><p>We received a request to reset your Qorvenz Tech password.</p><p><a href="${url}">Reset Password</a></p><p>This link expires in ${minutes} minutes.</p><p>If you did not request this change, ignore this email. If you suspect unauthorized activity, contact your system administrator.</p><p>Qorvenz Tech Support</p>` };
+  return securityEmail({
+    subject: 'Reset Your Qorvenz Tech Password', heading: 'Reset your password',
+    intro: 'We received a request to reset the password for your Qorvenz Tech account. Use the secure link below to choose a new password.',
+    details: [['Requested', formatEventTime(new Date())], ['Link expires', `${minutes} minutes after the request`], ['Use', 'Once only']],
+    action: { label: 'Reset Password', url },
+    advice: 'If you did not request this, ignore this email: your password stays unchanged. If you suspect unauthorized activity, contact your system administrator.',
+  });
 }
 
 export async function sendRecovery(to: string, token: string) {
   const { origin, minutes } = recoveryConfig();
-  if (!process.env.SMTP_HOST || !process.env.SMTP_FROM) throw new Error('Email not configured');
-  const secure = process.env.SMTP_SECURE === 'true';
-  const transport = nodemailer.createTransport({
-    host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure,
-    requireTLS: process.env.NODE_ENV === 'production' && !secure,
-    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : undefined,
-    connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 10000,
-    logger: false, debug: false,
-  });
-  try { await transport.sendMail({ from: process.env.SMTP_FROM, to, ...recoveryEmail(`${origin}/reset-password#token=${token}`, minutes) }); }
-  finally { transport.close(); }
+  await deliver(to, recoveryEmail(`${origin}/reset-password#token=${token}`, minutes));
 }
 
 // All operations lock the user first, serializing issuance and consumption across API instances.
@@ -75,7 +70,7 @@ export async function consumeRecovery(token: string, password: string): Promise<
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const user = (await client.query('SELECT u.id, u.is_active, u.role FROM users u JOIN password_reset_tokens t ON t.user_id=u.id WHERE t.token_digest=$1 FOR UPDATE OF u', [digest])).rows[0];
+    const user = (await client.query('SELECT u.id, u.email, u.is_active, u.role FROM users u JOIN password_reset_tokens t ON t.user_id=u.id WHERE t.token_digest=$1 FOR UPDATE OF u', [digest])).rows[0];
     if (!user?.is_active || !isRole(user.role)) { await client.query('ROLLBACK'); return false; }
     const consumed = await client.query('UPDATE password_reset_tokens SET consumed_at=clock_timestamp() WHERE token_digest=$1 AND consumed_at IS NULL AND expires_at > clock_timestamp() RETURNING user_id', [digest]);
     if (!consumed.rowCount) { await client.query('ROLLBACK'); return false; }
@@ -83,6 +78,8 @@ export async function consumeRecovery(token: string, password: string): Promise<
     await client.query('UPDATE password_reset_tokens SET consumed_at=clock_timestamp() WHERE user_id=$1 AND consumed_at IS NULL', [user.id]);
     await client.query("INSERT INTO system_audit_logs (actor_id,event_type,module,metadata) VALUES ($1,'PASSWORD_RESET','auth','{}')", [user.id]);
     await client.query('COMMIT');
+    // Sent once, only by the redemption that committed; delivery failure cannot undo the change.
+    if (user.email) void notify(user.email, passwordChangedEmail(new Date(), 'reset link'), 'password-changed');
     return true;
   } catch { await client.query('ROLLBACK'); throw new Error('Recovery unavailable'); }
   finally { client.release(); }

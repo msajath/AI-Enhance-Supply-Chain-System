@@ -93,9 +93,14 @@ export function installFakeDb(query: MockInstance<any>): FakeDb {
         // /auth/me and /auth/session lookups in auth.routes.ts
         if (/FROM users WHERE id = \$1/.test(sql)) return result(allUsers.filter((u) => u.id === params[0]));
         // Login lookup in auth.routes.ts
-        if (/FROM users WHERE lower\(email\) = lower\(\$1\)/.test(sql)) {
+        if (/FROM users WHERE lower\(email\) = (lower\()?\$1/.test(sql)) {
           return result(allUsers.filter((u) => u.email.toLowerCase() === String(params[0]).toLowerCase()));
         }
+        if (/FROM users WHERE lower\(username\) = \$1/.test(sql)) {
+          return result(allUsers.filter((u) => (u as { username?: string }).username?.toLowerCase() === String(params[0])));
+        }
+        // Sign-in device bookkeeping (login-devices.ts): accepted, never recognised.
+        if (/user_login_devices/.test(sql)) return result([]);
         throw new Error(`fakeDb: unexpected query ${sql.slice(0, 80)}`);
     }
   });

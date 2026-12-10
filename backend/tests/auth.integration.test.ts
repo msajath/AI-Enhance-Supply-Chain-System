@@ -26,7 +26,7 @@ describe.skipIf(!enabled)('real PostgreSQL authentication integration', () => {
     const login = await request(first).post('/api/v1/auth/login').send({ email, password });
     expect(login.status).toBe(200);
     expect(login.body.data.user.role).toBe('Fleet manager');
-    const cookie = login.headers['set-cookie'][0].split(';')[0];
+    const cookie = login.headers['set-cookie'].find((c: string) => c.startsWith('qorvenz.sid=')).split(';')[0];
     expect((await pool.query('SELECT sid FROM session WHERE sess->>\'userId\'=$1', [id])).rowCount).toBe(1);
     const second = createApp();
     expect((await request(second).get('/api/v1/auth/session').set('Cookie', cookie)).status).toBe(200);

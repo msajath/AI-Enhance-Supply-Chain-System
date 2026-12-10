@@ -1,4 +1,6 @@
 import { createPasswordResetRouter } from '../modules/auth/password-reset';
+import { listDevices, readDeviceToken, revokeDevice, sendLoginNotice } from '../modules/auth/login-devices';
+import { USERNAME_PATTERN } from '../auth/username';
 import { Router } from 'express';
 import type session from 'express-session';
 import { compare, hash, hashSync } from 'bcryptjs';
@@ -19,12 +21,21 @@ import { ROLES, ROLE_LABELS, PERMISSIONS, DASHBOARD_PREFIX, isRole } from '../au
 const dummyHash = hashSync(randomBytes(32).toString('hex'), 12);
 const roleNames: Record<string, string> = ROLE_LABELS;
 const roleCodeSchema = z.enum(ROLES);
+// `identifier` is an email (contains '@') or a username; the original `email` field is still accepted.
 const credentialsSchema = z.object({
-  email: z.string().trim().email().max(255),
+  identifier: z.string().trim().min(1).max(255).optional(),
+  email: z.string().trim().min(1).max(255).optional(),
   password: z.string().min(1).max(72).refine(value => Buffer.byteLength(value, 'utf8') <= 72),
   // Optional portal the user is signing in to. The database role is always authoritative.
   role: roleCodeSchema.optional(),
-}).strict();
+}).strict()
+  .transform(({ identifier, email, ...rest }) => ({ ...rest, identifier: (identifier ?? email ?? '').trim().toLowerCase() }))
+  .refine(v => v.identifier.includes('@') ? z.string().email().safeParse(v.identifier).success : USERNAME_PATTERN.test(v.identifier), { path: ['identifier'], message: 'Enter a valid email or username.' });
+/** Login identifier for rate limiting and lookup: same normalisation as the schema. */
+const loginIdentifier = (body: { identifier?: unknown; email?: unknown } | undefined) => {
+  const value = body?.identifier ?? body?.email;
+  return typeof value === 'string' ? value.trim().toLowerCase() : undefined;
+};
 const accessRequestSchema = z.object({
   fullName: z.string().trim().min(1).max(255),
   email: z.string().trim().email().max(255).transform(value => value.toLowerCase()),
@@ -49,12 +60,12 @@ async function recordAuthEvent(actorId: string, eventType: string, metadata: Rec
   }
 }
 
-function publicUser(row: { id: string; email: string; full_name: string; role: string }) {
-  return { id: row.id, email: row.email, full_name: row.full_name, role: roleNames[row.role], roleCode: row.role, roles: [row.role], permissions: isRole(row.role) ? PERMISSIONS[row.role] : [], dashboard: isRole(row.role) ? '/' + DASHBOARD_PREFIX[row.role] + '/dashboard' : null };
+function publicUser(row: { id: string; email: string; username?: string | null; full_name: string; role: string }) {
+  return { id: row.id, email: row.email, username: row.username ?? null, full_name: row.full_name, role: roleNames[row.role], roleCode: row.role, roles: [row.role], permissions: isRole(row.role) ? PERMISSIONS[row.role] : [], dashboard: isRole(row.role) ? '/' + DASHBOARD_PREFIX[row.role] + '/dashboard' : null };
 }
 
 async function findActiveUserByVersion(userId: string, expectedVersion: number) {
-  const result = await pool.query('SELECT id, email, full_name, role, is_active, auth_version FROM users WHERE id = $1', [userId]);
+  const result = await pool.query('SELECT id, email, username, full_name, role, is_active, auth_version FROM users WHERE id = $1', [userId]);
   const row = result.rows[0];
   const role = row && isRole(row.role) && roleNames[row.role];
   return row?.is_active && role && (row.auth_version ?? 0) === expectedVersion ? row : undefined;
@@ -78,25 +89,27 @@ export function createAuthRouter(store?: session.Store) {
   const tooManySignIns = ApiResponse.error('Too many sign-in attempts. Please try again later.', 'RATE_LIMITED');
   // Per IP: caps how fast one client can try any accounts.
   const loginLimitPerIp = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false, message: tooManySignIns });
-  // Per account: caps password guessing against one email spread across many IPs.
+  // Per identifier: caps password guessing against one email or username spread across many IPs.
   // Only failed attempts count, so a user who signs in successfully is never slowed down.
+  // shortcut: an account's email and username have separate counters (20 failures in total), upgrade by keying on the resolved user id if that matters.
   const loginLimitPerAccount = rateLimit({
     windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: tooManySignIns,
     skipSuccessfulRequests: true,
-    skip: req => typeof req.body?.email !== 'string',
-    keyGenerator: req => 'login-account:' + String(req.body.email).trim().toLowerCase(),
+    skip: req => loginIdentifier(req.body) === undefined,
+    keyGenerator: req => 'login-account:' + loginIdentifier(req.body),
   });
   router.post('/login', loginLimitPerIp, loginLimitPerAccount, async (req, res) => {
     const parsed = credentialsSchema.safeParse(req.body);
-    if (!parsed.success) { res.status(400).json(invalidFields(parsed.error, 'Enter a valid email and password.')); return; }
+    if (!parsed.success) { res.status(400).json(invalidFields(parsed.error, 'Enter a valid email or username and password.')); return; }
     try {
-      const result = await pool.query('SELECT id, email, password_hash, full_name, role, is_active, auth_version, organization_id FROM users WHERE lower(email) = lower($1) LIMIT 1', [parsed.data.email]);
+      const { identifier } = parsed.data;
+      const result = await pool.query(`SELECT id, email, username, password_hash, full_name, role, is_active, auth_version, organization_id FROM users WHERE ${identifier.includes('@') ? 'lower(email)' : 'lower(username)'} = $1 LIMIT 1`, [identifier]);
       const row = result.rows[0];
       // Always perform a password hash comparison, including for unknown accounts.
       const matches = await compare(parsed.data.password, row?.password_hash ?? dummyHash);
       const role = row && isRole(row.role) && roleNames[row.role];
       if (!matches || !row?.is_active || !role) {
-        res.status(401).json(ApiResponse.error('Email or password is incorrect.', 'INVALID_CREDENTIALS')); return;
+        res.status(401).json(ApiResponse.error('Email, username or password is incorrect.', 'INVALID_CREDENTIALS')); return;
       }
       // Role-based login: the selected portal must match the account's assigned role.
       if (parsed.data.role && parsed.data.role !== row.role) {
@@ -111,6 +124,8 @@ export function createAuthRouter(store?: session.Store) {
       req.session.authVersion = row.auth_version ?? 0;
       await new Promise<void>((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
       await recordAuthEvent(row.id, 'USER_LOGIN', { role: row.role });
+      // Runs only after the password check and session start; it only chooses which notice to send.
+      await sendLoginNotice(req, res, row.id, row.email);
       const accessToken = jwt.sign({ sub: row.id, av: row.auth_version ?? 0 }, env.JWT_SECRET, jwtSignOptions);
       const tokenPayload = jwt.decode(accessToken) as JwtPayload;
       res.json(ApiResponse.success({
@@ -190,6 +205,24 @@ export function createAuthRouter(store?: session.Store) {
         res.status(401).json(ApiResponse.error('Authentication required.', 'UNAUTHENTICATED')); return;
       }
       res.json(ApiResponse.success({ user: publicUser(row) }));
+    } catch { res.status(503).json(ApiResponse.error('Session service is unavailable.', 'AUTH_UNAVAILABLE')); }
+  });
+  // The signed-in user's own sign-in devices. Session cookie only; ids of other users' devices are not found.
+  const sessionUser = async (req: import('express').Request) => req.session.userId ? findActiveUserByVersion(req.session.userId, req.session.authVersion ?? 0) : undefined;
+  router.get('/devices', async (req, res) => {
+    try {
+      const row = await sessionUser(req);
+      if (!row) { res.status(401).json(ApiResponse.error('Authentication required.', 'UNAUTHENTICATED')); return; }
+      res.json(ApiResponse.success({ rows: await listDevices(row.id, readDeviceToken(req.get('Cookie'))) }));
+    } catch { res.status(503).json(ApiResponse.error('Session service is unavailable.', 'AUTH_UNAVAILABLE')); }
+  });
+  router.post('/devices/:id/revoke', async (req, res) => {
+    try {
+      const row = await sessionUser(req);
+      if (!row) { res.status(401).json(ApiResponse.error('Authentication required.', 'UNAUTHENTICATED')); return; }
+      if (!await revokeDevice(row.id, req.params.id)) { res.status(404).json(ApiResponse.error('Device not found.', 'NOT_FOUND')); return; }
+      await recordAuthEvent(row.id, 'LOGIN_DEVICE_REVOKED', {});
+      res.json(ApiResponse.success(null, 'Device revoked.'));
     } catch { res.status(503).json(ApiResponse.error('Session service is unavailable.', 'AUTH_UNAVAILABLE')); }
   });
   router.post('/logout', async (req, res) => {

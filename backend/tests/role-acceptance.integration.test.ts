@@ -72,7 +72,7 @@ describe.skipIf(process.env.ROLE_ACCEPTANCE_INTEGRATION!=='1')('role acceptance 
   const account=accounts.FINANCE_OFFICER,resetApp=createApp(new session.MemoryStore());
   const old=await request(resetApp).post('/api/v1/auth/login').send({email:account.email,password:account.password});
   expect(old.status).toBe(200);
-  const cookie=old.headers['set-cookie'][0].split(';')[0];
+  const cookie=old.headers['set-cookie'].find((c: string) => c.startsWith('qorvenz.sid=')).split(';')[0];
   const generic=await request(resetApp).post('/api/v1/auth/forgot-password').send({email:account.email});
   expect(generic.status).toBe(202);
   let raw='';
