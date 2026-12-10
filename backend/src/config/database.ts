@@ -1,6 +1,9 @@
-import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
+import { Pool, PoolClient, QueryResult, QueryResultRow, types } from 'pg';
 import { env } from './env';
 import { logger } from '../utils/logger';
+
+// DATE is a calendar day: keep PostgreSQL's 'YYYY-MM-DD' text instead of a local-midnight Date that serializes as the previous UTC day.
+types.setTypeParser(types.builtins.DATE, (value) => value);
 
 export const pool = new Pool({
   host: env.DB_HOST,

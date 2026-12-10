@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { pool, withTransaction } from '../config/database';
-import { ApiResponse } from '../utils/apiResponse';
+import { ApiResponse, AppError } from '../utils/apiResponse';
 import { hasPermission, isRole } from '../auth/permissions';
 import { safe, permit, uuid, project, site, fail, insert, audit, text } from '../modules/management/shared';
 import { assertIndependentPending, assignedPolicy, calendarDate, decisionSchema, quotationSchema, reference, requisitionSchema, requisitionSelect, requireFuture, scope, scopeParams, supplierActions, supplierIdentity, supplierSchema } from '../modules/procurement/shared';
+
+// One quotation per supplier per RFQ (unique constraint); the specific code lets the UI explain the 409.
+const duplicateQuotation=()=>new AppError('You have already submitted a quotation for this RFQ.',409,'QUOTATION_ALREADY_SUBMITTED');
 
 /** Auth/session and JSON/origin checks must be installed by the application before mounting. */
 export function createProcurementRouter():Router {
@@ -101,10 +104,10 @@ export function createProcurementRouter():Router {
  }));
  r.post('/supplier/quotations',permit('quotation.supplier.submit'),safe(async(req,res)=>{
   const v=quotationSchema.parse(req.body),a=req.auth!;
-  const row=await withTransaction(async c=>{const s=await supplierIdentity(c,a);const f=(await c.query(`SELECT f.*,r.status, f.due_date>=current_date open FROM procurement_rfqs f JOIN procurement_rfq_suppliers fs ON fs.rfq_id=f.id JOIN requisitions r ON r.id=f.requisition_id WHERE f.id=$1 AND f.organization_id=$2 AND fs.supplier_id=$3 FOR SHARE OF f,r`,[v.rfq_id,a.organizationId,s.id])).rows[0];if(!f)fail('RFQ is not assigned to this supplier.',403);if(!f.open||f.status!=='APPROVED')fail('RFQ is closed.',409);await requireFuture(c,v.valid_until);
+  const row=await withTransaction(async c=>{const s=await supplierIdentity(c,a);const f=(await c.query(`SELECT f.*,r.status, f.due_date>=current_date open FROM procurement_rfqs f JOIN procurement_rfq_suppliers fs ON fs.rfq_id=f.id JOIN requisitions r ON r.id=f.requisition_id WHERE f.id=$1 AND f.organization_id=$2 AND fs.supplier_id=$3 FOR SHARE OF f,r`,[v.rfq_id,a.organizationId,s.id])).rows[0];if(!f)fail('RFQ is not assigned to this supplier.',403);if(!f.open||f.status!=='APPROVED')fail('RFQ is closed.',409);if((await c.query('SELECT 1 FROM procurement_quotations WHERE rfq_id=$1 AND supplier_id=$2',[v.rfq_id,s.id])).rowCount)throw duplicateQuotation();await requireFuture(c,v.valid_until);
    const lines=(await c.query('SELECT id,quantity FROM requisition_items WHERE requisition_id=$1 AND organization_id=$2 FOR SHARE',[f.requisition_id,a.organizationId])).rows;
    if(lines.length!==v.items.length||v.items.some(i=>!lines.some(l=>l.id===i.requisition_item_id&&Number(l.quantity)===i.quantity)))fail('Quote every RFQ line with its exact requested quantity.',400);
-   const row=await insert(c,'procurement_quotations',{organization_id:a.organizationId,rfq_id:f.id,supplier_id:s.id,valid_until:v.valid_until,lead_time_days:v.lead_time_days,delivery_terms:v.delivery_terms??null});for(const line of v.items)await insert(c,'procurement_quotation_items',{...line,organization_id:a.organizationId,quotation_id:row.id});await audit(c,a,'QUOTATION_SUBMITTED',{id:row.id});return row;});res.status(201).json(ApiResponse.success({row}));
+   const row=await insert(c,'procurement_quotations',{organization_id:a.organizationId,rfq_id:f.id,supplier_id:s.id,valid_until:v.valid_until,lead_time_days:v.lead_time_days,delivery_terms:v.delivery_terms??null}).catch((e:{code?:string;constraint?:string})=>{throw e.code==='23505'&&e.constraint==='procurement_quotations_rfq_id_supplier_id_key'?duplicateQuotation():e;});for(const line of v.items)await insert(c,'procurement_quotation_items',{...line,organization_id:a.organizationId,quotation_id:row.id});await audit(c,a,'QUOTATION_SUBMITTED',{id:row.id});return row;});res.status(201).json(ApiResponse.success({row}));
  }));
  r.get('/quotations',permit('quotation.read'),safe(async(req,res)=>res.json(ApiResponse.success({rows:(await pool.query(`SELECT q.*,s.name supplier_name,r.project_id,r.code requisition_code,COALESCE((SELECT jsonb_agg(i) FROM procurement_quotation_items i WHERE i.quotation_id=q.id),'[]'::jsonb) items FROM procurement_quotations q JOIN suppliers s ON s.id=q.supplier_id JOIN procurement_rfqs f ON f.id=q.rfq_id JOIN requisitions r ON r.id=f.requisition_id WHERE ${scope('r')} ORDER BY q.created_at DESC`,scopeParams(req.auth!))).rows}))));
  r.get('/purchase-orders',permit('purchase_order.read'),safe(async(req,res)=>res.json(ApiResponse.success({rows:(await pool.query(`SELECT po.*,s.name supplier_name,COALESCE((SELECT jsonb_agg(i) FROM procurement_purchase_order_items i WHERE i.purchase_order_id=po.id),'[]'::jsonb) items FROM procurement_purchase_orders po JOIN suppliers s ON s.id=po.supplier_id WHERE ${scope('po')} ORDER BY po.created_at DESC`,scopeParams(req.auth!))).rows}))));

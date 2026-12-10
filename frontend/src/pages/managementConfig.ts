@@ -88,7 +88,7 @@ export function navigationPermission(path:string):string {
  if(page==='deliveries')return prefix==='driver'?'delivery.assigned.read':prefix==='site'?'site_receipt.confirm':prefix==='fleet'?'fleet.assignments.manage':'delivery.read';
  if(page==='assignments'&&prefix==='driver')return 'driver.assignments.read';
  if(['projects','sites'].includes(page)&&prefix!=='admin')return 'projects.read';
- if(page==='materials')return 'inventory.read';
+ if(page==='materials')return 'catalog.read';
  if(page==='suppliers')return 'supplier.read';
  if(page==='requisitions')return prefix==='management'?'requisition.approve':'requisition.read';
  if(page==='dashboard')return 'dashboard.'+prefix+'.read';

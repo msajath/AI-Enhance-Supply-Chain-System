@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Modal } from './Management';
+import { DialogScrim, Modal } from './Management';
 import {
   fetchSuppliers,
   fetchPricingHistory,
@@ -397,7 +397,7 @@ export function SuppliersPage({ canViewPricing = true, canApprove = false, canMa
       )}
 
       {selectedSupplier && (
-        <div className="scrim" onClick={() => setSelectedSupplier(null)} role="presentation">
+        <DialogScrim onClose={() => setSelectedSupplier(null)}>
           <div
             className="manage-dialog"
             role="dialog"
@@ -520,7 +520,7 @@ export function SuppliersPage({ canViewPricing = true, canApprove = false, canMa
               </button>
             </div>
           </div>
-        </div>
+        </DialogScrim>
       )}
     </section>
   );
