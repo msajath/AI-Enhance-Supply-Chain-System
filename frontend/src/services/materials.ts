@@ -21,14 +21,21 @@ export interface RegisterMaterialInput {
   reorder_level: number;
 }
 
-export async function fetchMaterials(signal?: AbortSignal, procurement = false): Promise<Material[]> {
-  if (procurement) {
-    const response = await apiClient.get<{ success: boolean; data: { rows: Material[] } }>('/api/v1/procurement/materials', { withCredentials: true, signal });
-    return response.data.data.rows;
-  }
-  // The catalog page reads with catalog.read (held by admins and warehouse managers), not inventory.read.
-  const response = await apiClient.get<{ success: boolean; data: { materials: Material[] } }>('/api/v1/procurement/catalog', { withCredentials: true, signal });
-  return response.data.data.materials;
+/** Materials for requisition forms, from the procurement-scoped list. */
+export async function fetchMaterials(signal?: AbortSignal): Promise<Material[]> {
+  const response = await apiClient.get<{ success: boolean; data: { rows: Material[] } }>('/api/v1/procurement/materials', { withCredentials: true, signal });
+  return response.data.data.rows;
+}
+
+export interface CatalogQuery { q: string; category: string; page: number; pageSize: number }
+export interface CatalogPage { rows: Material[]; total: number; page: number; pageSize: number; categories: string[] }
+export const CATALOG_PAGE_SIZES = [10, 25, 50] as const;
+
+/** AESCS-49: one server-filtered, server-paginated page of the caller's catalog (requires catalog.read). */
+export async function fetchCatalogPage(query: CatalogQuery, signal?: AbortSignal): Promise<CatalogPage> {
+  const params = { page: query.page, pageSize: query.pageSize, ...(query.q.trim() ? { q: query.q.trim() } : {}), ...(query.category ? { category: query.category } : {}) };
+  const response = await apiClient.get<{ success: boolean; data: CatalogPage }>('/api/v1/procurement/catalog/materials', { params, withCredentials: true, signal });
+  return response.data.data;
 }
 
 export async function registerMaterial(data: RegisterMaterialInput): Promise<Material> {
