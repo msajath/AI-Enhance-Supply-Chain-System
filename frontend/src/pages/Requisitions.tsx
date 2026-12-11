@@ -62,7 +62,7 @@ export function RequisitionsPage({ isApprover = false, canCreate = true, canList
     setReferenceError('');
     Promise.all([
       fetchProjects(controller.signal).then((res) => res.projects),
-      fetchMaterials(controller.signal,true),
+      fetchMaterials(controller.signal),
       fetchSites(undefined,controller.signal).then(res=>res.sites),
     ])
       .then(([prjs, mats, authorizedSites]) => {
