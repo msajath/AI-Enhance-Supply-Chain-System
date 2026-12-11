@@ -35,6 +35,9 @@ describe.skipIf(process.env.ROLE_ACCEPTANCE_INTEGRATION!=='1')('role acceptance 
     }
     if(['WAREHOUSE_MANAGER','SITE_STOREKEEPER','SUPPLY_CHAIN_MANAGER','AUDITOR'].includes(role))await c.query('INSERT INTO user_warehouse_access(user_id,warehouse_id,organization_id) VALUES($1,$2,$3)',[account.id,warehouse,org]);
    }
+   // Materials reference their organization's catalog categories and units (migration 007).
+   await c.query("INSERT INTO material_categories(organization_id,name) VALUES($1,'Concrete'),($1,'Steel'),($1,'Timber')",[org]);
+   await c.query("INSERT INTO catalog_units(organization_id,name,dimension) VALUES($1,'units','count')",[org]);
    for(let i=1;i<=21;i++)await c.query('INSERT INTO materials(organization_id,code,name,unit,category,reorder_level) VALUES($1,$2,$3,$4,$5,$6)',[org,'V-M'+String(i).padStart(2,'0'),'Synthetic construction material '+i,'units',['Concrete','Steel','Timber'][i%3],10]);
    await c.query('COMMIT');
   }catch(error){await c.query('ROLLBACK');throw error;}finally{c.release();}
