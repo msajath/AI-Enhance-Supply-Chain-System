@@ -75,7 +75,7 @@ describe('AESCS-32 centralized API client',()=>{
  });
  it('does not expire sessions for login or restoration 401 responses',async()=>{
   const expired=subscribe();apiClient.defaults.adapter=respond(401);
-  await expect(login({email:'test@example.test',password:'test-only'})).rejects.toMatchObject({status:401});
+  await expect(login({identifier:'test@example.test',password:'test-only'})).rejects.toMatchObject({status:401});
   expect(await restoreSession()).toBeNull();expect(expired).not.toHaveBeenCalled();
  });
  it('ignores a delayed 401 from the previous session after a new sign-in',async()=>{
@@ -124,6 +124,6 @@ describe('AESCS-32 centralized API client',()=>{
   {roles:'ADMIN'}, {roles:[1]}, {roleCode:{}}, {dashboard:[]},
  ])('rejects malformed authentication metadata: %j',async metadata=>{
   apiClient.defaults.adapter=respond(200,{success:true,data:{user:{id:'u1',email:'member@example.test',full_name:'Test Member',role:'Admin',...metadata}}});
-  await expect(login({email:'member@example.test',password:'test-only'})).rejects.toThrow();
+  await expect(login({identifier:'member@example.test',password:'test-only'})).rejects.toThrow();
  });
 });

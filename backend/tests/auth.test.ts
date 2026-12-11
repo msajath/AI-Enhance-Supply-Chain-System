@@ -25,7 +25,7 @@ describe('authentication API with isolated database and session store', () => {
       expect(res.status).toBe(401); results.push(res.body.error);
       expect(res.headers['set-cookie']).toBeUndefined();
     }
-    for (const error of results) expect(error).toEqual({ code: 'INVALID_CREDENTIALS', message: 'Email or password is incorrect.' });
+    for (const error of results) expect(error).toEqual({ code: 'INVALID_CREDENTIALS', message: 'Email, username or password is incorrect.' });
   });
   it('creates a cookie session, restores fresh server roles, and invalidates on logout', async () => {
     query.mockResolvedValue(response([row]));
@@ -42,9 +42,10 @@ describe('authentication API with isolated database and session store', () => {
     expect(Object.keys(claims).sort()).toEqual(['aud', 'av', 'exp', 'iat', 'iss', 'sub']);
     expect(login.body.data.user.role).toBe('Admin');
     expect(login.body.data.user.password_hash).toBeUndefined();
-    expect(login.headers['set-cookie'][0]).toMatch(/HttpOnly/);
-    expect(login.headers['set-cookie'][0]).toMatch(/SameSite=Lax/);
-    const cookie = login.headers['set-cookie'][0].split(';')[0];
+    const sessionCookie = login.headers['set-cookie'].find((c: string) => c.startsWith('qorvenz.sid='));
+    expect(sessionCookie).toMatch(/HttpOnly/);
+    expect(sessionCookie).toMatch(/SameSite=Lax/);
+    const cookie = sessionCookie.split(';')[0];
     query.mockResolvedValue(response([{ ...row, role: 'FLEET_MANAGER' }]));
     const restored = await agent.get('/api/v1/auth/session');
     expect(restored.body.data.user.role).toBe('Fleet manager');
@@ -174,7 +175,7 @@ describe('authentication API with isolated database and session store', () => {
     }
     expect((await request(app).post('/api/v1/auth/login').send({ email: row.email, password })).status).toBe(429);
     // Other accounts are not affected by one account's limit.
-    query.mockResolvedValue(response([{ ...row, email: 'other@example.com' }]));
+    query.mockResolvedValue(response([{ ...row, id: '22222222-2222-4222-8222-222222222222', email: 'other@example.com' }]));
     expect((await request(app).post('/api/v1/auth/login').send({ email: 'other@example.com', password })).status).toBe(200);
   });
   it('does not count successful sign-ins toward the per-account limit', async () => {

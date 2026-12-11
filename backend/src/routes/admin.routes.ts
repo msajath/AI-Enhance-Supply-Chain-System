@@ -4,10 +4,12 @@ import { hash } from 'bcryptjs';
 import { pool, withTransaction } from '../config/database';
 import { ApiResponse } from '../utils/apiResponse';
 import { PERMISSIONS, ROLES, ROLE_LABELS, hasPermission } from '../auth/permissions';
+import { usernameField } from '../auth/username';
+import { notify, passwordChangedEmail } from '../modules/auth/security-mail';
 import { safe, permit, uuid, text, date, optionalId, amount, fail, insert, update, audit, site } from '../modules/management/shared';
 
 const password=z.string().min(12).max(72).refine(v=>Buffer.byteLength(v)<=72,'Maximum 72 password bytes');
-const userSchema=z.object({email:z.string().trim().email().max(255).transform(v=>v.toLowerCase()),full_name:text,role:z.enum(ROLES),is_active:z.boolean().default(true),password:password.optional()}).strict();
+const userSchema=z.object({email:z.string().trim().email().max(255).transform(v=>v.toLowerCase()),full_name:text,username:usernameField.optional(),role:z.enum(ROLES),is_active:z.boolean().default(true),password:password.optional()}).strict();
 const definitions = {
  departments:{table:'departments',permission:'settings.manage',schema:z.object({code:z.string().trim().min(1).max(50),name:text,is_active:z.boolean()}).strict()},
  // departments.cost_center_code is kept only as history; cost_centers is the editable record.
@@ -24,7 +26,7 @@ export function createAdminRouter() {
   res.json(ApiResponse.success({rows:result.rows.map(row=>({id:row.role_name,database_id:row.id,name:ROLE_LABELS[row.role_name as keyof typeof ROLE_LABELS],description:row.description,permissions:PERMISSIONS[row.role_name as keyof typeof PERMISSIONS]}))}));
  }));
  r.get('/users',safe(async(req,res)=>{
-  const users=await pool.query(`SELECT id,email,full_name,role,role_id,is_active,created_at,
+  const users=await pool.query(`SELECT id,email,username,full_name,role,role_id,is_active,created_at,
     ARRAY(SELECT project_id FROM user_project_access WHERE user_id=u.id) project_ids,
     ARRAY(SELECT warehouse_id FROM user_warehouse_access WHERE user_id=u.id) warehouse_ids,
     ARRAY(SELECT site_id FROM user_site_access WHERE user_id=u.id) site_ids FROM users u WHERE organization_id=$1 ORDER BY full_name`,[req.auth!.organizationId]);
@@ -59,7 +61,9 @@ export function createAdminRouter() {
  }));
  r.post('/users/:id/password',permit('users.update'),safe(async(req,res)=>{
   const id=uuid.parse(req.params.id),v=z.object({password}).strict().parse(req.body),a=req.auth!;
-  await withTransaction(async c=>{ const row=await update(c,'users',id,a.organizationId,{password_hash:await hash(v.password,12)}); await c.query('UPDATE users SET auth_version=auth_version+1 WHERE id=$1',[id]); await audit(c,a,'PASSWORD_RESET',{user_id:row.id}); });
+  const email=await withTransaction(async c=>{ const row=await update(c,'users',id,a.organizationId,{password_hash:await hash(v.password,12)}); await c.query('UPDATE users SET auth_version=auth_version+1 WHERE id=$1',[id]); await audit(c,a,'PASSWORD_RESET',{user_id:row.id}); return row.email as string; });
+  // After commit, once per change; delivery failure cannot undo it.
+  void notify(email,passwordChangedEmail(new Date(),'administrator'),'password-changed');
   res.json(ApiResponse.success(null,'Password reset; previous sessions revoked.'));
  }));
  r.put('/users/:id/access',permit('users.update'),safe(async(req,res)=>{

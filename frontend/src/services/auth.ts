@@ -8,6 +8,7 @@ import { startSession, endSession } from './session';
 export interface AuthUser {
   id: string;
   email: string;
+  username?: string | null;
   full_name: string;
   role: (typeof roleCatalog)[number]['label'];
   roleCode?: string;
@@ -16,7 +17,7 @@ export interface AuthUser {
   dashboard?: string;
 }
 
-export async function login(credentials: { email: string; password: string; role?: (typeof roleCatalog)[number]['code'] }): Promise<AuthUser> {
+export async function login(credentials: { identifier: string; password: string; role?: (typeof roleCatalog)[number]['code'] }): Promise<AuthUser> {
   const response = await apiClient.post('/api/v1/auth/login', credentials, { withCredentials: true });
   const user=parseUser(response.data);
   startSession();
@@ -34,7 +35,7 @@ function parseUser(data: unknown): AuthUser {
       user.dashboard !== undefined && typeof user.dashboard !== 'string') {
     throw new ApiError('Unable to sign in. Please try again later.', 'invalid_response', undefined, 'INVALID_AUTH_RESPONSE');
   }
-  return { id: user.id, email: user.email, full_name: user.full_name, role: user.role, roleCode: user.roleCode, roles: user.roles, permissions: user.permissions, dashboard: user.dashboard };
+  return { id: user.id, email: user.email, username: typeof user.username === 'string' ? user.username : null, full_name: user.full_name, role: user.role, roleCode: user.roleCode, roles: user.roles, permissions: user.permissions, dashboard: user.dashboard };
 }
 
 function optionalStringList(value: unknown): value is string[] | undefined {
@@ -43,16 +44,16 @@ function optionalStringList(value: unknown): value is string[] | undefined {
 
 export function loginErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status===401||error.status===403) return 'Email or password is incorrect.';
-    if (error.status===400||error.status===422) return 'Check your email and password and try again.';
+    if (error.status===401||error.status===403) return 'Email, username or password is incorrect.';
+    if (error.status===400||error.status===422) return 'Check your email or username and password and try again.';
     if (error.status===429) return 'Too many sign-in attempts. Please wait before trying again.';
     if (error.kind==='timeout') return 'Sign-in timed out. Please try again.';
     return error.message;
   }
   if (!axios.isAxiosError(error)) return 'Unable to sign in. Please try again later.';
   const status = error.response?.status;
-  if (status === 401 || status === 403) return 'Email or password is incorrect.';
-  if (status === 400 || status === 422) return 'Check your email and password and try again.';
+  if (status === 401 || status === 403) return 'Email, username or password is incorrect.';
+  if (status === 400 || status === 422) return 'Check your email or username and password and try again.';
   if (status === 429) return 'Too many sign-in attempts. Please wait before trying again.';
   if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return 'Sign-in timed out. Please try again.';
   if (!error.response) return 'Unable to connect. Check your connection and try again.';
