@@ -35,5 +35,11 @@ describe('role navigation with existing backend contracts',()=>{
   await waitFor(()=>expect(write).toHaveBeenCalledWith('admin/warehouses/w1',expect.objectContaining({cost_center_id:'c2',capacity:5}),'patch'));
  });
  it.each(['/admin/materials','/warehouse/materials'])('%s needs catalog.read, which admins and warehouse managers hold (D-5)',path=>expect(navigationPermission(path)).toBe('catalog.read'));
+ // AESCS-49: the catalog link appears exactly for the roles whose backend policy holds catalog.read.
+ it.each(['admin','warehouse','management','procurement','project','site'])('%s menu lists the Materials Catalog',prefix=>{
+  expect(nav[prefix]).toContainEqual({path:`/${prefix}/materials`,label:'Materials Catalog'});
+  expect(navigationPermission(`/${prefix}/materials`)).toBe('catalog.read');
+ });
+ it.each(['fleet','logistics','finance','driver','supplier','auditor'])('%s menu has no Materials Catalog',prefix=>expect(nav[prefix].some(item=>item.path.endsWith('/materials'))).toBe(false));
  it('lists cost centres in the admin menu',()=>expect(nav.admin).toContainEqual({path:'/admin/cost-centers',label:'Cost centres'}));
 });

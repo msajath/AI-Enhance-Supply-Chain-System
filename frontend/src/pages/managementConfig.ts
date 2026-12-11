@@ -67,6 +67,8 @@ for(const prefix of ['management','procurement','project']) {
 resources['auditor/audit']={...resources['admin/audit'],path:'review/audit'};
 for(const prefix of ['management','procurement','finance','auditor']) nav[prefix].push({path:`/${prefix}/suppliers`,label:'Suppliers'});
 for(const prefix of ['management','procurement','finance','auditor']) nav[prefix].push({path:`/${prefix}/purchasing`,label:prefix==='management'?'Purchase approvals':'Purchasing'});
+// AESCS-49: every role holding catalog.read can browse the catalog (read-only unless it may register).
+for(const prefix of ['management','procurement','project','site']) nav[prefix].push({path:`/${prefix}/materials`,label:'Materials Catalog'});
 nav.admin.push({path:'/admin/procurement-policy',label:'Procurement policies'});
 nav.supplier.push({path:'/supplier/supplier-portal',label:'RFQs & purchase orders'});
 for(const prefix of ['logistics','project','site','fleet','driver']) nav[prefix].push({path:`/${prefix}/deliveries`,label:prefix==='site'?'Site deliveries':'Deliveries'});

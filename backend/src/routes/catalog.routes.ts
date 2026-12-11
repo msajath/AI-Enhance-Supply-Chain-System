@@ -18,6 +18,38 @@ const material = z
   })
   .strict();
 
+// AESCS-49: server-side keyword search, category filter and pagination over the caller's organization.
+export const CATALOG_PAGE_SIZES = [10, 25, 50] as const;
+const catalogQuery = z.object({
+  q: z.string().trim().max(100).default(''),
+  category: z.string().trim().max(120).default(''),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  pageSize: z.coerce.number().int().refine(n => (CATALOG_PAGE_SIZES as readonly number[]).includes(n), 'pageSize must be 10, 25 or 50').default(10),
+});
+/** Escapes LIKE wildcards so user text matches literally (the value itself is always a bound parameter). */
+const likeLiteral = (value: string) => '%' + value.replace(/[\\%_]/g, c => '\\' + c) + '%';
+
+catalogRouter.get(
+  '/materials',
+  permit('catalog.read'),
+  safe(async (req, res) => {
+    const parsed = catalogQuery.safeParse(req.query);
+    if (!parsed.success) return void res.status(400).json(ApiResponse.error('Invalid catalog search.', 'VALIDATION_ERROR', parsed.error.flatten().fieldErrors));
+    const { q, category, page, pageSize } = parsed.data;
+    const where = `organization_id=$1 AND ($2='' OR name ILIKE $3 OR code ILIKE $3) AND ($4='' OR category=$4)`;
+    const params = [req.auth!.organizationId, q, likeLiteral(q), category];
+    const [rows, total, categories] = await Promise.all([
+      pool.query(`SELECT id, code, name, category, unit, reorder_level FROM materials WHERE ${where} ORDER BY code, id LIMIT $5 OFFSET $6`, [...params, pageSize, (page - 1) * pageSize]),
+      pool.query(`SELECT count(*)::int AS n FROM materials WHERE ${where}`, params),
+      pool.query('SELECT name FROM material_categories WHERE organization_id=$1 ORDER BY name', [req.auth!.organizationId]),
+    ]);
+    res.json(ApiResponse.success({
+      rows: rows.rows, total: total.rows[0].n, page, pageSize,
+      categories: categories.rows.map(r => r.name as string),
+    }));
+  })
+);
+
 catalogRouter.get(
   '/',
   permit('catalog.read'),
