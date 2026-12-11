@@ -41,6 +41,13 @@ describe.skipIf(!enabled)('real PostgreSQL authentication integration', () => {
     const rightRole = await request(second).post('/api/v1/auth/login').send({ email, password, role: 'FLEET_MANAGER' });
     expect(rightRole.status).toBe(200);
     expect(wrong.status).toBe(401); expect(unknown.status).toBe(401); expect(wrong.body.error).toEqual(unknown.body.error);
+    // Routine sign-in notices are opt-in (migration 016) and stored per user.
+    const prefs = () => request(second).get('/api/v1/account/notifications').set('Cookie', cookie);
+    expect((await prefs()).body.data).toEqual({ notify_routine_sign_in: false });
+    expect((await request(second).patch('/api/v1/account/notifications').set('Cookie', cookie).send({ notify_routine_sign_in: true })).status).toBe(200);
+    expect((await prefs()).body.data).toEqual({ notify_routine_sign_in: true });
+    expect((await request(second).patch('/api/v1/account/notifications').set('Cookie', cookie).send({ notify_routine_sign_in: 'yes' })).status).toBe(400);
+    expect((await request(second).get('/api/v1/account/notifications')).status).toBe(401);
     expect((await request(second).post('/api/v1/auth/logout').set('Cookie', cookie)).status).toBe(200);
     expect((await request(first).get('/api/v1/auth/session').set('Cookie', cookie)).status).toBe(401);
   });

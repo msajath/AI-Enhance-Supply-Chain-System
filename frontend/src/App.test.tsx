@@ -295,3 +295,38 @@ describe('request an account', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests');
   });
 });
+
+describe('account notification preference (proposal 016)', () => {
+  it('loads the routine sign-in preference, saves a change, and rolls back on failure', async () => {
+    const original = apiClient.defaults.adapter;
+    const writes: unknown[] = []; let fail = false;
+    get.mockImplementation((url, config) => realGet(url, config));
+    apiClient.defaults.adapter = async config => {
+      const ok = (data: unknown) => ({ config, status: 200, statusText: 'OK', headers: new AxiosHeaders(), data: { success: true, data } });
+      const url = String(config.url);
+      if (url.includes('/auth/me')) return ok({ user });
+      if (url.endsWith('/account/notifications') && config.method === 'patch') {
+        writes.push(JSON.parse(String(config.data)));
+        if (fail) throw new AxiosError('rejected', 'ERR_BAD_RESPONSE', config, undefined, { ...ok(null), status: 500, data: { success: false, error: { message: 'Could not save.' } } });
+        return ok(JSON.parse(String(config.data)));
+      }
+      if (url.endsWith('/account/notifications')) return ok({ notify_routine_sign_in: false });
+      throw new AxiosError('not needed here', 'ERR_BAD_REQUEST', config, undefined, { ...ok(null), status: 403, data: { success: false, error: { message: 'Forbidden' } } });
+    };
+    try {
+      render(<App />);
+      await userEvent.click(await screen.findByTitle('Account settings'));
+      const box = await screen.findByRole('checkbox', { name: 'Email me every time I sign in' });
+      await vi.waitFor(() => expect(box).toBeEnabled());
+      expect(box).not.toBeChecked();
+      expect(screen.getByText(/new device, password reset requests and password changes are always sent/)).toBeVisible();
+      await userEvent.click(box);
+      expect(await screen.findByText('Notification preference saved.')).toBeVisible();
+      expect(box).toBeChecked();
+      fail = true;
+      await userEvent.click(box);
+      await vi.waitFor(() => expect(box).toBeChecked()); // reverted after the failed save
+      expect(writes).toEqual([{ notify_routine_sign_in: true }, { notify_routine_sign_in: false }]);
+    } finally { apiClient.defaults.adapter = original; }
+  });
+});

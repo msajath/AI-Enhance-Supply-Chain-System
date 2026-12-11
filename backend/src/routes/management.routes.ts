@@ -39,6 +39,16 @@ export function createManagementRouter(sessionMiddleware:RequestHandler) {
    await c.query('UPDATE users SET full_name=$2,password_hash=coalesce($3,password_hash),auth_version=auth_version+1 WHERE id=$1',[a.userId,v.full_name,v.new_password?await hash(v.new_password,12):null]);await audit(c,a,'ACCOUNT_UPDATED',{});
   });res.json(ApiResponse.success(null,'Account updated. Sign in again.'));
  }));
+ // Routine sign-in emails are opt-in; security alerts (new device, reset, password change) are always sent.
+ r.get('/account/notifications',safe(async(req,res)=>{
+  const row=(await pool.query('SELECT notify_routine_sign_in FROM users WHERE id=$1',[req.auth!.userId])).rows[0];
+  res.json(ApiResponse.success({notify_routine_sign_in:row?.notify_routine_sign_in===true}));
+ }));
+ r.patch('/account/notifications',safe(async(req,res)=>{
+  const v=z.object({notify_routine_sign_in:z.boolean()}).strict().parse(req.body),a=req.auth!;
+  await withTransaction(async c=>{await c.query('UPDATE users SET notify_routine_sign_in=$2 WHERE id=$1',[a.userId,v.notify_routine_sign_in]);await audit(c,a,'NOTIFICATION_PREFERENCES_UPDATED',v);});
+  res.json(ApiResponse.success(v,'Notification preferences saved.'));
+ }));
  for(const [prefix,role] of [['admin','ADMIN'],['fleet','FLEET_MANAGER'],['warehouse','WAREHOUSE_MANAGER']] as const) r.get('/'+prefix+'/dashboard',permit('dashboard.'+prefix+'.read'),safe(async(req,res)=>{
   const a=req.auth!;if(a.role!==role) fail('Dashboard access denied.',403);
   const selection=(role==='WAREHOUSE_MANAGER'?z.object({warehouse_id:uuid.optional()}):z.object({project_id:uuid.optional()})).strict().parse(req.query);

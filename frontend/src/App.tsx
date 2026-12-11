@@ -217,6 +217,7 @@ function Shell({ user, theme, toggleTheme, onLogout, onExpired }: { user: AuthUs
       </div>
     </main>
     {profile && <Modal title="Account settings" onClose={() => { if (!busy) setProfile(false); }}>
+      <SignInNotifications/>
       <p className="manage-help">{user.email} · {user.role}. Saving changes signs you out of every device.</p>
       <form onSubmit={accountSave}>
         <label className="manage-field">Full name<input name="full_name" required defaultValue={user.full_name}/></label>
@@ -227,6 +228,28 @@ function Shell({ user, theme, toggleTheme, onLogout, onExpired }: { user: AuthUs
       </form>
     </Modal>}
   </div>;
+}
+
+/** Routine sign-in emails are opt-in and save immediately; new-device and password emails are always sent. */
+function SignInNotifications() {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    let active = true;
+    read<{ notify_routine_sign_in: boolean }>('account/notifications').then(d => { if (active) setEnabled(d.notify_routine_sign_in); }).catch(e => { if (active) setStatus(errorMessage(e)); });
+    return () => { active = false; };
+  }, []);
+  const change = async (next: boolean) => {
+    const previous = enabled; setEnabled(next); setStatus('');
+    try { await write('account/notifications', { notify_routine_sign_in: next }, 'patch'); setStatus('Notification preference saved.'); }
+    catch (e) { setEnabled(previous); setStatus(errorMessage(e)); }
+  };
+  return <fieldset className="manage-field">
+    <legend>Email notifications</legend>
+    <label><input type="checkbox" checked={enabled === true} disabled={enabled === null} onChange={e => void change(e.target.checked)}/> Email me every time I sign in</label>
+    <small>Alerts for sign-ins from a new device, password reset requests and password changes are always sent.</small>
+    {status && <p className="manage-help" role="status">{status}</p>}
+  </fieldset>;
 }
 
 function Application() {

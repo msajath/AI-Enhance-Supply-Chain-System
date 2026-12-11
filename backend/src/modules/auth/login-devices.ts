@@ -40,10 +40,11 @@ export async function recordSignInDevice(userId: string, presented?: string): Pr
 }
 
 /**
- * After a successful sign-in: one email per sign-in, the new-device alert for an unrecognised browser,
- * otherwise the ordinary sign-in notice. Neither device bookkeeping nor delivery can fail the sign-in.
+ * After a successful sign-in, sends at most one email: the new-device alert for an unrecognised browser
+ * (always), or the routine sign-in notice for a recognised one when the user opted in.
+ * Neither device bookkeeping nor delivery can fail the sign-in.
  */
-export async function sendLoginNotice(req: Request, res: Response, userId: string, email: string) {
+export async function sendLoginNotice(req: Request, res: Response, userId: string, email: string, notifyRoutine = false) {
   const context = { at: new Date(), ipAddress: req.ip, userAgent: req.get('User-Agent') };
   let isNew = false;
   try {
@@ -53,7 +54,8 @@ export async function sendLoginNotice(req: Request, res: Response, userId: strin
   } catch (error) {
     logger.warn('Unable to record sign-in device', { error: (error as Error).message });
   }
-  void notify(email, isNew ? newDeviceEmail(context) : signInEmail(context), isNew ? 'new-device' : 'login');
+  if (isNew) void notify(email, newDeviceEmail(context), 'new-device');
+  else if (notifyRoutine) void notify(email, signInEmail(context), 'login');
 }
 
 export async function listDevices(userId: string, presented?: string) {

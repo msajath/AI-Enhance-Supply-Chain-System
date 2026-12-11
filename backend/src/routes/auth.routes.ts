@@ -36,11 +36,11 @@ const loginIdentifier = (body: { identifier?: unknown; email?: unknown } | undef
   const value = body?.identifier ?? body?.email;
   return typeof value === 'string' ? value.trim().toLowerCase() : undefined;
 };
-type LoginUser = { id: string; email: string; username: string | null; password_hash: string; full_name: string; role: string; is_active: boolean; auth_version: number | null; organization_id: string | null };
+type LoginUser = { id: string; email: string; username: string | null; password_hash: string; full_name: string; role: string; is_active: boolean; auth_version: number | null; organization_id: string | null; notify_routine_sign_in: boolean };
 type LoginLookup = { identifier: string; row: LoginUser | undefined };
 /** Finds the account for a normalised identifier: an email when it contains '@', otherwise a username. */
 async function findLoginUser(identifier: string): Promise<LoginUser | undefined> {
-  const result = await pool.query(`SELECT id, email, username, password_hash, full_name, role, is_active, auth_version, organization_id FROM users WHERE ${identifier.includes('@') ? 'lower(email)' : 'lower(username)'} = $1 LIMIT 1`, [identifier]);
+  const result = await pool.query(`SELECT id, email, username, password_hash, full_name, role, is_active, auth_version, organization_id, notify_routine_sign_in FROM users WHERE ${identifier.includes('@') ? 'lower(email)' : 'lower(username)'} = $1 LIMIT 1`, [identifier]);
   return result.rows[0];
 }
 /** Rate-limit key for one account. Looks the account up once and leaves the result for the login handler. */
@@ -146,7 +146,7 @@ export function createAuthRouter(store?: session.Store) {
       await new Promise<void>((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
       await recordAuthEvent(row.id, 'USER_LOGIN', { role: row.role });
       // Runs only after the password check and session start; it only chooses which notice to send.
-      await sendLoginNotice(req, res, row.id, row.email);
+      await sendLoginNotice(req, res, row.id, row.email, row.notify_routine_sign_in === true);
       const accessToken = jwt.sign({ sub: row.id, av: row.auth_version ?? 0 }, env.JWT_SECRET, jwtSignOptions);
       const tokenPayload = jwt.decode(accessToken) as JwtPayload;
       res.json(ApiResponse.success({
