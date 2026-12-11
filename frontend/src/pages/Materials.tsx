@@ -57,10 +57,13 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
   const rows = data?.rows ?? [];
   const total = data?.total ?? 0;
   const categories = data?.categories ?? [];
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  // Labels describe the rows on screen (the last loaded page), never a page still loading.
+  const shownPage = data?.page ?? page;
+  const shownSize = data?.pageSize ?? pageSize;
+  const totalPages = Math.max(1, Math.ceil(total / shownSize));
   const filtering = Boolean(debouncedKeyword || category);
-  const firstShown = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const lastShown = Math.min(page * pageSize, total);
+  const firstShown = total === 0 ? 0 : (shownPage - 1) * shownSize + 1;
+  const lastShown = Math.min(shownPage * shownSize, total);
 
   const handleResetFilters = () => {
     setKeyword('');
@@ -232,7 +235,7 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
         {data && !error && total > 0 && (
           <>
             <div className="table-scroll">
-              <table className="manage-table" aria-label="Materials Table">
+              <table className="manage-table" aria-label="Materials Table" aria-busy={loading}>
                 <thead>
                   <tr>
                     <th>Material Code</th>
@@ -286,18 +289,18 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
               <div>
                 <button
                   type="button"
-                  disabled={loading || page <= 1}
+                  disabled={loading || shownPage <= 1}
                   onClick={() => setPage((p) => p - 1)}
                   aria-label="Previous page"
                 >
                   Previous
                 </button>
                 <span style={{ alignSelf: 'center', margin: '0 8px', fontSize: '13px' }}>
-                  Page {page} of {totalPages}
+                  Page {shownPage} of {totalPages}
                 </span>
                 <button
                   type="button"
-                  disabled={loading || page >= totalPages}
+                  disabled={loading || shownPage >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                   aria-label="Next page"
                 >

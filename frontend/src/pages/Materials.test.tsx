@@ -217,4 +217,20 @@ describe('MaterialsPage (AESCS-49)', () => {
     });
     await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(callsBefore));
   });
+  it('never labels the previous page\'s rows with the page still loading', async () => {
+    const server = fakeServer(many(15));
+    render(<MaterialsPage />);
+    await screen.findByText('Page 1 of 2');
+    const real = server.getMockImplementation()!;
+    let release: () => void = () => {};
+    server.mockImplementationOnce(((...args: Parameters<typeof real>) => new Promise(resolve => { release = () => resolve(real(...args)); })) as never);
+    await userEvent.click(screen.getByRole('button', { name: /next page/i }));
+    expect(screen.getByText('Page 1 of 2')).toBeVisible(); // rows on screen are still page 1
+    expect(screen.getByRole('table', { name: 'Materials Table' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: /next page/i })).toBeDisabled();
+    release();
+    expect(await screen.findByText('Page 2 of 2')).toBeVisible();
+    expect(screen.getByText('Showing 11–15 of 15 materials')).toBeVisible();
+    expect(screen.getByText('MAT-011')).toBeVisible();
+  });
 });
