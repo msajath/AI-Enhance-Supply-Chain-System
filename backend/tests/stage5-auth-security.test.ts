@@ -149,3 +149,54 @@ describe('security emails', () => {
     expect(send).not.toHaveBeenCalled();
   });
 });
+
+describe('account-level sign-in rate limit (email and username share one counter)', () => {
+  // All supertest requests share one client IP, so each test stays under the separate per-IP cap of 20.
+  const attempt = (app: ReturnType<typeof createApp>, identifier: string, secret = 'wrong-password') =>
+    request(app).post('/api/v1/auth/login').send({ identifier, password: secret });
+  const freshApp = () => { fakeUsers(); return createApp(new session.MemoryStore()); };
+  afterEach(() => vi.useRealTimers());
+
+  it('counts email, username and any casing as one account: 10 failures, then 429 for every identifier', async () => {
+    const app = freshApp();
+    const ids = [row.email, row.username, row.email.toUpperCase(), 'SITE.LEAD', ` ${row.username} `];
+    for (let i = 0; i < 10; i++) expect((await attempt(app, ids[i % ids.length])).status).toBe(401);
+    for (const id of [row.email, row.username, 'Site.Lead']) expect((await attempt(app, id, password)).status).toBe(429);
+  });
+
+  it('applies the same limit and the same responses to unknown accounts (no enumeration)', async () => {
+    const [knownApp, unknownApp] = [freshApp(), freshApp()];
+    const known: number[] = [], unknown: number[] = [];
+    for (let i = 0; i < 11; i++) known.push((await attempt(knownApp, row.username)).status);
+    for (let i = 0; i < 11; i++) unknown.push((await attempt(unknownApp, 'nobody.here')).status);
+    expect(unknown).toEqual(known);
+    expect(known).toEqual([...Array(10).fill(401), 429]);
+    const [k, u] = [await attempt(knownApp, row.email), await attempt(unknownApp, 'nobody@example.com')];
+    expect(u.body.error.message).toBe('Email, username or password is incorrect.'); // same generic answer as any wrong password
+    expect(k.status).toBe(429); expect(u.status).toBe(401); // a different unknown identifier has its own fresh counter
+  });
+
+  it('cannot be bypassed by concurrent attempts', async () => {
+    const app = freshApp();
+    const statuses = (await Promise.all(Array.from({ length: 16 }, (_, i) => attempt(app, i % 2 ? row.email : row.username)))).map(r => r.status);
+    expect(statuses.filter(s => s === 401)).toHaveLength(10);
+    expect(statuses.filter(s => s === 429)).toHaveLength(6);
+  });
+
+  it('expires after the 15-minute window; the correct password then signs in (no permanent lockout)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const app = freshApp();
+    for (let i = 0; i < 10; i++) await attempt(app, i % 2 ? row.email : row.username);
+    expect((await attempt(app, row.username, password)).status).toBe(429);
+    vi.setSystemTime(Date.now() + 14 * 60 * 1000);
+    expect((await attempt(app, row.email, password)).status).toBe(429);
+    vi.setSystemTime(Date.now() + 61 * 1000);
+    expect((await attempt(app, row.username, password)).status).toBe(200);
+  });
+
+  it('keeps the independent per-IP limit of 20 attempts across different accounts', async () => {
+    const app = freshApp();
+    for (let i = 0; i < 20; i++) expect((await request(app).post('/api/v1/auth/login').send({ identifier: `user.${i}`, password: 'x' })).status).toBe(401);
+    expect((await request(app).post('/api/v1/auth/login').send({ identifier: row.username, password })).status).toBe(429);
+  });
+});

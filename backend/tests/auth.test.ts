@@ -175,7 +175,7 @@ describe('authentication API with isolated database and session store', () => {
     }
     expect((await request(app).post('/api/v1/auth/login').send({ email: row.email, password })).status).toBe(429);
     // Other accounts are not affected by one account's limit.
-    query.mockResolvedValue(response([{ ...row, email: 'other@example.com' }]));
+    query.mockResolvedValue(response([{ ...row, id: '22222222-2222-4222-8222-222222222222', email: 'other@example.com' }]));
     expect((await request(app).post('/api/v1/auth/login').send({ email: 'other@example.com', password })).status).toBe(200);
   });
   it('does not count successful sign-ins toward the per-account limit', async () => {

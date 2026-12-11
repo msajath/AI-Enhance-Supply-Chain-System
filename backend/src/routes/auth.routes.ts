@@ -1,7 +1,7 @@
 import { createPasswordResetRouter } from '../modules/auth/password-reset';
 import { listDevices, readDeviceToken, revokeDevice, sendLoginNotice } from '../modules/auth/login-devices';
 import { USERNAME_PATTERN } from '../auth/username';
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type session from 'express-session';
 import { compare, hash, hashSync } from 'bcryptjs';
 import { rateLimit } from 'express-rate-limit';
@@ -36,6 +36,26 @@ const loginIdentifier = (body: { identifier?: unknown; email?: unknown } | undef
   const value = body?.identifier ?? body?.email;
   return typeof value === 'string' ? value.trim().toLowerCase() : undefined;
 };
+type LoginUser = { id: string; email: string; username: string | null; password_hash: string; full_name: string; role: string; is_active: boolean; auth_version: number | null; organization_id: string | null };
+type LoginLookup = { identifier: string; row: LoginUser | undefined };
+/** Finds the account for a normalised identifier: an email when it contains '@', otherwise a username. */
+async function findLoginUser(identifier: string): Promise<LoginUser | undefined> {
+  const result = await pool.query(`SELECT id, email, username, password_hash, full_name, role, is_active, auth_version, organization_id FROM users WHERE ${identifier.includes('@') ? 'lower(email)' : 'lower(username)'} = $1 LIMIT 1`, [identifier]);
+  return result.rows[0];
+}
+/** Rate-limit key for one account. Looks the account up once and leaves the result for the login handler. */
+async function loginAccountKey(req: Request, res: Response): Promise<string> {
+  const parsed = credentialsSchema.safeParse(req.body);
+  if (!parsed.success) return 'login-identifier:' + loginIdentifier(req.body);
+  const { identifier } = parsed.data;
+  try {
+    const row = await findLoginUser(identifier);
+    res.locals.loginLookup = { identifier, row } satisfies LoginLookup;
+    return row ? 'login-user:' + row.id : 'login-identifier:' + identifier;
+  } catch {
+    return 'login-identifier:' + identifier; // the handler retries the lookup and reports the outage
+  }
+}
 const accessRequestSchema = z.object({
   fullName: z.string().trim().min(1).max(255),
   email: z.string().trim().email().max(255).transform(value => value.toLowerCase()),
@@ -89,22 +109,23 @@ export function createAuthRouter(store?: session.Store) {
   const tooManySignIns = ApiResponse.error('Too many sign-in attempts. Please try again later.', 'RATE_LIMITED');
   // Per IP: caps how fast one client can try any accounts.
   const loginLimitPerIp = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false, message: tooManySignIns });
-  // Per identifier: caps password guessing against one email or username spread across many IPs.
-  // Only failed attempts count, so a user who signs in successfully is never slowed down.
-  // shortcut: an account's email and username have separate counters (20 failures in total), upgrade by keying on the resolved user id if that matters.
+  // Per account: caps password guessing against one account spread across many IPs. The key is the
+  // resolved user id, so email and username share one counter; unknown identifiers get their own
+  // counter with the same limit, so responses never reveal whether an account exists.
+  // Only failed attempts count, and the window expires, so this is never a permanent lockout.
   const loginLimitPerAccount = rateLimit({
     windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: tooManySignIns,
     skipSuccessfulRequests: true,
     skip: req => loginIdentifier(req.body) === undefined,
-    keyGenerator: req => 'login-account:' + loginIdentifier(req.body),
+    keyGenerator: loginAccountKey,
   });
   router.post('/login', loginLimitPerIp, loginLimitPerAccount, async (req, res) => {
     const parsed = credentialsSchema.safeParse(req.body);
     if (!parsed.success) { res.status(400).json(invalidFields(parsed.error, 'Enter a valid email or username and password.')); return; }
     try {
       const { identifier } = parsed.data;
-      const result = await pool.query(`SELECT id, email, username, password_hash, full_name, role, is_active, auth_version, organization_id FROM users WHERE ${identifier.includes('@') ? 'lower(email)' : 'lower(username)'} = $1 LIMIT 1`, [identifier]);
-      const row = result.rows[0];
+      const lookup = res.locals.loginLookup as LoginLookup | undefined;
+      const row = lookup?.identifier === identifier ? lookup.row : await findLoginUser(identifier);
       // Always perform a password hash comparison, including for unknown accounts.
       const matches = await compare(parsed.data.password, row?.password_hash ?? dummyHash);
       const role = row && isRole(row.role) && roleNames[row.role];
