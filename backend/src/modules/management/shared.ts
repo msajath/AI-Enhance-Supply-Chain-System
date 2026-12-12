@@ -8,6 +8,8 @@ import { recordAccessDenied } from '../../middleware/authorize';
 import type { AuthContext } from '../../middleware/authenticate';
 export const uuid = z.string().uuid();
 export const text = z.string().trim().min(1).max(255);
+// Business codes are VARCHAR(50) in the schema; reject longer ones here instead of letting PostgreSQL fail.
+export const code = z.string().trim().min(1).max(50);
 export const amount = z.number().finite().min(0).max(999999999).multipleOf(0.001);
 export const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
  const parsed = new Date(value + 'T00:00:00.000Z');

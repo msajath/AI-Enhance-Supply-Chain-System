@@ -1,5 +1,13 @@
 import {roleCatalog} from '../services/roles';
-export interface Field { key:string;label:string;type?:'text'|'number'|'date'|'datetime-local'|'password'|'email'|'checkbox'|'textarea';options?:string[];ref?:string;optional?:boolean;min?:number;hint?:string }
+export interface Field { key:string;label:string;type?:'text'|'number'|'date'|'datetime-local'|'password'|'email'|'checkbox'|'textarea';options?:string[];ref?:string;optional?:boolean;min?:number;maxLength?:number;hint?:string }
+// Project and site codes are VARCHAR(50); the API enforces the same 1-50 characters after trimming.
+export const CODE_MAX_LENGTH=50;
+export function codeError(label:string,value:unknown):string|undefined {
+ const length=String(value??'').trim().length;
+ if(!length)return `${label} is required.`;
+ if(length>CODE_MAX_LENGTH)return `${label} must be ${CODE_MAX_LENGTH} characters or fewer.`;
+ return undefined;
+}
 export interface Resource { title:string;description:string;path:string;fields:Field[];columns:string[];edit?:boolean;create?:boolean;actions?:string[] }
 const f=(key:string,label:string,extra:Partial<Field>={}):Field=>({key,label,...extra});
 const project=f('project_id','Project',{ref:'projects'}),site=f('site_id','Site',{ref:'sites',optional:true});
@@ -12,8 +20,8 @@ export const resources:Record<string,Resource>={
  'admin/cost-centers':{title:'Cost centres',description:'Codes used to charge spending to a department. Deactivate unused codes to retain history.',path:'admin/cost-centers',fields:[f('code','Cost centre code'),f('name','Name'),f('department_id','Department',{ref:'departments',optional:true}),f('is_active','Active',{type:'checkbox'})],columns:['code','name','department_id','is_active'],create:true,edit:true},
  'admin/requests':{title:'Access requests',description:'Review pending account requests. Approved accounts still require explicit project and location assignments.',path:'admin/access-requests',fields:[],columns:['full_name','email','requested_role','status','created_at','reviewed_by'],actions:['approve','reject']},
  'admin/users':{title:'Users',description:'Manage accounts, role assignments and authorized projects and locations.',path:'admin/users',fields:[f('full_name','Full name'),f('email','Work email',{type:'email'}),f('username','Username',{optional:true,hint:'Optional sign-in name: 3-32 characters, letters, digits, periods, underscores or hyphens. No @.'}),f('role','Role',{options:roleCatalog.map(role=>role.code)}),f('password','Initial password',{type:'password',hint:'At least 12 characters. Share through your approved secure channel.'}),f('is_active','Active',{type:'checkbox'})],columns:['full_name','email','username','role','is_active'],create:true,edit:true,actions:['access','password']},
- 'admin/projects':{title:'Projects',description:'Configure projects and lifecycle status. Use Completed or Cancelled to archive work.',path:'admin/projects',fields:[f('code','Project code'),f('name','Project name'),status(['ACTIVE','PLANNED','ON_HOLD','COMPLETED','CANCELLED']),f('start_date','Start date',{type:'date',optional:true}),f('end_date','End date',{type:'date',optional:true})],columns:['code','name','status','start_date','end_date'],create:true,edit:true},
- 'admin/sites':{title:'Sites',description:"Manage construction sites within your organization's projects.",path:'admin/sites',fields:[project,f('code','Site code'),f('name','Site name'),f('address','Address',{type:'textarea',optional:true}),status(['ACTIVE','INACTIVE','CLOSED'])],columns:['code','name','project_id','address','status'],create:true,edit:true},
+ 'admin/projects':{title:'Projects',description:'Configure projects and lifecycle status. Use Completed or Cancelled to archive work.',path:'admin/projects',fields:[f('code','Project code',{maxLength:CODE_MAX_LENGTH}),f('name','Project name'),status(['ACTIVE','PLANNED','ON_HOLD','COMPLETED','CANCELLED']),f('start_date','Start date',{type:'date',optional:true}),f('end_date','End date',{type:'date',optional:true})],columns:['code','name','status','start_date','end_date'],create:true,edit:true},
+ 'admin/sites':{title:'Sites',description:"Manage construction sites within your organization's projects.",path:'admin/sites',fields:[project,f('code','Site code',{maxLength:CODE_MAX_LENGTH}),f('name','Site name'),f('address','Address',{type:'textarea',optional:true}),status(['ACTIVE','INACTIVE','CLOSED'])],columns:['code','name','project_id','address','status'],create:true,edit:true},
  'admin/warehouses':{title:'Warehouses',description:'Register locations and assign managers through Users ? Access.',path:'admin/warehouses',fields:[f('code','Warehouse code'),f('name','Name'),f('location','Location'),f('capacity','Storage capacity',{type:'number'}),f('warehouse_type','Warehouse type',{options:['CENTRAL','REGIONAL','SITE']}),site,f('cost_center_id','Cost centre',{ref:'costCenters',optional:true}),f('is_active','Active',{type:'checkbox'})],columns:['code','name','location','warehouse_type','cost_center_id','is_active'],create:true,edit:true},
  'admin/audit':{title:'Audit logs',description:'Trace administrative changes and stock or fleet transactions. History cannot be edited here.',path:'admin/audit',fields:[],columns:['event_type','actor','module','created_at']},
  'admin/settings':{title:'Organization settings',description:'Manage organization details. Stock reconciliation requires a separate authorized reviewer.',path:'admin/settings',fields:[f('name','Organization name'),f('address','Address',{type:'textarea'})],columns:['code','name','address'],edit:true},
@@ -67,6 +75,8 @@ for(const prefix of ['management','procurement','project']) {
 resources['auditor/audit']={...resources['admin/audit'],path:'review/audit'};
 for(const prefix of ['management','procurement','finance','auditor']) nav[prefix].push({path:`/${prefix}/suppliers`,label:'Suppliers'});
 for(const prefix of ['management','procurement','finance','auditor']) nav[prefix].push({path:`/${prefix}/purchasing`,label:prefix==='management'?'Purchase approvals':'Purchasing'});
+// AESCS-49: every role holding catalog.read can browse the catalog (read-only unless it may register).
+for(const prefix of ['management','procurement','project','site']) nav[prefix].push({path:`/${prefix}/materials`,label:'Materials Catalog'});
 nav.admin.push({path:'/admin/procurement-policy',label:'Procurement policies'});
 nav.supplier.push({path:'/supplier/supplier-portal',label:'RFQs & purchase orders'});
 for(const prefix of ['logistics','project','site','fleet','driver']) nav[prefix].push({path:`/${prefix}/deliveries`,label:prefix==='site'?'Site deliveries':'Deliveries'});

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DialogScrim } from './Management';
+import { codeError } from './managementConfig';
 import {
   createProject,
   createSite,
@@ -71,7 +72,8 @@ export function ProjectForm({ initialData, onSuccess, onCancel, isModal = false 
 
   const validate = (): boolean => {
     const errs: { code?: string; name?: string; dates?: string } = {};
-    if (!code.trim()) errs.code = 'Project code is required.';
+    const projectCodeError = codeError('Project code', code);
+    if (projectCodeError) errs.code = projectCodeError;
     if (!name.trim()) errs.name = 'Project name is required.';
     if (startDate && endDate && endDate < startDate) {
       errs.dates = 'Project end date cannot precede its start date.';
@@ -299,7 +301,8 @@ export function SiteForm({ initialData, fixedProjectId, projects: propProjects, 
   const validate = (): boolean => {
     const errs: { projectId?: string; code?: string; name?: string } = {};
     if (!projectId) errs.projectId = 'Parent project is required.';
-    if (!code.trim()) errs.code = 'Site code is required.';
+    const siteCodeError = codeError('Site code', code);
+    if (siteCodeError) errs.code = siteCodeError;
     if (!name.trim()) errs.name = 'Site name is required.';
     setErrors(errs);
     return Object.keys(errs).length === 0;

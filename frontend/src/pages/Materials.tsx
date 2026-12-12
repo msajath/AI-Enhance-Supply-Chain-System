@@ -1,22 +1,22 @@
-import React, { useEffect, useMemo, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { DialogScrim } from './Management';
-import { fetchMaterials, registerMaterial, materialErrorMessage, type Material } from '../services/materials';
+import { CATALOG_PAGE_SIZES, fetchCatalogPage, registerMaterial, materialErrorMessage, type CatalogPage } from '../services/materials';
 import { EmptyState, ErrorState, LoadingRows } from './orgShared';
 
 export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }) {
-  const [materials, setMaterials] = useState<Material[]>([]);
+  const [data, setData] = useState<CatalogPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
 
-  // Filters
+  // Filters: the keyword is sent to the server once typing pauses.
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [category, setCategory] = useState('');
 
-  // Pagination
+  // Pagination (server-side)
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState<number>(CATALOG_PAGE_SIZES[0]);
 
   // Registration modal
   const [showModal, setShowModal] = useState(false);
@@ -30,65 +30,40 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
     reorder_level: 0,
   });
 
-  // Debounce search input
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedKeyword(keyword.trim().toLowerCase());
-      setPage(1);
-    }, 200);
+      const next = keyword.trim();
+      if (next !== debouncedKeyword) { setDebouncedKeyword(next); setPage(1); }
+    }, 300);
     return () => clearTimeout(timer);
-  }, [keyword]);
+  }, [keyword, debouncedKeyword]);
 
-  // Load materials from API
+  // Load one page; an older in-flight request is aborted so stale results never overwrite newer ones.
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError('');
-
-    fetchMaterials(controller.signal)
-      .then((data) => {
-        setMaterials(data);
+    fetchCatalogPage({ q: debouncedKeyword, category, page, pageSize }, controller.signal)
+      .then((result) => {
+        const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize));
+        if (result.page > lastPage) { setPage(lastPage); return; } // records were removed meanwhile
+        setData(result);
       })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setError(materialErrorMessage(err));
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-
+      .catch((err) => { if (!controller.signal.aborted) setError(materialErrorMessage(err)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [attempt]);
+  }, [debouncedKeyword, category, page, pageSize, attempt]);
 
-  // Extract unique categories dynamically
-  const categories = useMemo(() => {
-    const set = new Set<string>();
-    materials.forEach((m) => {
-      if (m.category) set.add(m.category);
-    });
-    return Array.from(set).sort();
-  }, [materials]);
-
-  // Filtered materials
-  const filtered = useMemo(() => {
-    return materials.filter((m) => {
-      const matchKeyword = !debouncedKeyword ||
-        `${m.code} ${m.name}`.toLowerCase().includes(debouncedKeyword);
-      const matchCategory = !category || m.category === category;
-      return matchKeyword && matchCategory;
-    });
-  }, [materials, debouncedKeyword, category]);
-
-  // Pagination slice
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const paginated = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
+  const rows = data?.rows ?? [];
+  const total = data?.total ?? 0;
+  const categories = data?.categories ?? [];
+  // Labels describe the rows on screen (the last loaded page), never a page still loading.
+  const shownPage = data?.page ?? page;
+  const shownSize = data?.pageSize ?? pageSize;
+  const totalPages = Math.max(1, Math.ceil(total / shownSize));
+  const filtering = Boolean(debouncedKeyword || category);
+  const firstShown = total === 0 ? 0 : (shownPage - 1) * shownSize + 1;
+  const lastShown = Math.min(shownPage * shownSize, total);
 
   const handleResetFilters = () => {
     setKeyword('');
@@ -175,7 +150,6 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
                 placeholder="Search by code or name..."
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
-                disabled={loading}
               />
               {keyword && (
                 <button
@@ -200,9 +174,8 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
                 setCategory(e.target.value);
                 setPage(1);
               }}
-              disabled={loading}
             >
-              <option value="">All Categories ({categories.length})</option>
+              <option value="">All categories</option>
               {categories.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
@@ -230,7 +203,7 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
           </button>
         </div>
 
-        {loading && <LoadingRows label="Loading materials catalog…" columns={5} />}
+        {loading && !data && !error && <LoadingRows label="Loading materials catalog…" columns={5} />}
 
         {error && (
           <div style={{ padding: '20px' }}>
@@ -238,7 +211,7 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
           </div>
         )}
 
-        {!loading && !error && materials.length === 0 && (
+        {data && !error && total === 0 && !filtering && (
           <div style={{ padding: '30px 20px' }}>
             <EmptyState title="No materials in catalog">
               No materials have been registered in your organization yet.
@@ -246,22 +219,23 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
           </div>
         )}
 
-        {!loading && !error && materials.length > 0 && filtered.length === 0 && (
+        {data && !error && total === 0 && filtering && (
           <div style={{ padding: '30px 20px' }}>
             <EmptyState title="No matching materials">
-              {keyword && category
-                ? `No materials in "${category}" match "${keyword}".`
-                : keyword
-                ? `No materials match "${keyword}".`
+              {debouncedKeyword && category
+                ? `No materials in "${category}" match "${debouncedKeyword}".`
+                : debouncedKeyword
+                ? `No materials match "${debouncedKeyword}".`
                 : `No materials found in "${category}".`}
             </EmptyState>
+            <p style={{ textAlign: 'center' }}><button type="button" className="button button-outline" onClick={handleResetFilters}>Clear filters</button></p>
           </div>
         )}
 
-        {!loading && !error && filtered.length > 0 && (
+        {data && !error && total > 0 && (
           <>
             <div className="table-scroll">
-              <table className="manage-table" aria-label="Materials Table">
+              <table className="manage-table" aria-label="Materials Table" aria-busy={loading}>
                 <thead>
                   <tr>
                     <th>Material Code</th>
@@ -272,7 +246,7 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
                   </tr>
                 </thead>
                 <tbody>
-                  {paginated.map((item) => (
+                  {rows.map((item) => (
                     <tr key={item.id}>
                       <td data-label="Material Code">
                         <strong style={{ fontFamily: 'monospace', letterSpacing: '0.04em' }}>{item.code}</strong>
@@ -293,8 +267,8 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
 
             <div className="table-footer">
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                <span>
-                  Showing {filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length} material{filtered.length === 1 ? '' : 's'}
+                <span aria-live="polite">
+                  Showing {firstShown}–{lastShown} of {total} material{total === 1 ? '' : 's'}
                 </span>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}>
                   <span>Rows:</span>
@@ -307,9 +281,7 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
                     style={{ height: '28px', padding: '0 6px', borderRadius: '4px', border: '1px solid var(--rule)' }}
                     aria-label="Items per page"
                   >
-                    <option value={10}>10</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
+                    {CATALOG_PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </label>
               </div>
@@ -317,18 +289,18 @@ export function MaterialsPage({ canRegister = false }: { canRegister?: boolean }
               <div>
                 <button
                   type="button"
-                  disabled={currentPage <= 1}
+                  disabled={loading || shownPage <= 1}
                   onClick={() => setPage((p) => p - 1)}
                   aria-label="Previous page"
                 >
                   Previous
                 </button>
                 <span style={{ alignSelf: 'center', margin: '0 8px', fontSize: '13px' }}>
-                  Page {currentPage} of {totalPages}
+                  Page {shownPage} of {totalPages}
                 </span>
                 <button
                   type="button"
-                  disabled={currentPage >= totalPages}
+                  disabled={loading || shownPage >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                   aria-label="Next page"
                 >
