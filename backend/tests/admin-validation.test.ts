@@ -52,6 +52,39 @@ describe('validated partial master-data updates',()=>{
   expect(tx).not.toHaveBeenCalled();
  });
 });
+describe('AESCS-44 project and site codes are 1-50 characters after trimming',()=>{
+ const post=(route:string,body:object)=>request(createApp(new session.MemoryStore())).post('/api/v1/admin/'+route).auth(token(),{type:'bearer'}).send(body);
+ const project={code:'P'.repeat(50),name:'Project',status:'ACTIVE'};
+ const site={project_id:id,code:'S'.repeat(50),name:'Site',status:'ACTIVE'};
+ const wrote=()=>tx.mock.calls.some(([sql])=>/^(INSERT|UPDATE)/.test(String(sql)));
+ beforeEach(()=>{
+  const base=tx.getMockImplementation()!;
+  tx.mockImplementation(async(sql:string,params?:unknown[])=>sql.startsWith('INSERT INTO projects')||sql.startsWith('INSERT INTO sites')?result([{id}]):base(sql,params));
+ });
+ it.each([['projects',project],['sites',site]] as const)('accepts a 50-character %s code on create and edit',async(route,body)=>{
+  expect((await post(route,body)).status).toBe(201);
+  expect((await patch(route,{code:body.code})).status).toBe(200);
+ });
+ it.each([['projects',project],['sites',site]] as const)('rejects a 51-character or blank %s code before any write',async(route,body)=>{
+  for(const bad of ['X'.repeat(51),'   ',' '+'X'.repeat(51)+' ']) {
+   for(const response of [await post(route,{...body,code:bad}),await patch(route,{code:bad})]) {
+    expect(response.status).toBe(400);
+    expect(response.body.success).toBe(false);
+    expect(response.body.error.code).toBe('INVALID_INPUT');
+    expect(response.body.error.details.map((d:{field:string})=>d.field)).toContain('code');
+   }
+  }
+  expect(tx).not.toHaveBeenCalled();
+  expect(wrote()).toBe(false);
+ });
+ it('trims surrounding whitespace before storing',async()=>{
+  expect((await post('projects',{...project,code:'  P-44  '})).status).toBe(201);
+  expect(tx.mock.calls.find(([sql])=>String(sql).startsWith('INSERT INTO projects'))![1]).toContain('P-44');
+ });
+ it.each([['projects',{name:'Renamed'}],['sites',{name:'Renamed site'}]] as const)('a %s PATCH without a code still works',async(route,body)=>{
+  expect((await patch(route,body)).status).toBe(200);
+ });
+});
 describe('AESCS-36 user role administration',()=>{
  const other={id,organization_id:org,role:'WAREHOUSE_MANAGER',is_active:true};
  const stored36=(target:object,admins=2)=>tx.mockImplementation(async(sql:string)=>result(

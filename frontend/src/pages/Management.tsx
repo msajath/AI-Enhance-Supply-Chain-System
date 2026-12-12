@@ -2,7 +2,7 @@ import { createContext,useContext,useEffect,useRef,useState, type ReactNode } fr
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { read,write,errorMessage,type Context,type Row } from '../services/management';
-import { resources,type Field,type Resource } from './managementConfig';
+import { resources,codeError,type Field,type Resource } from './managementConfig';
 import { StatusPill } from './orgShared';
 const label=(key:string)=>key.replace(/_ids?$/,'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
 function show(v:unknown):string {if(v===null||v===undefined||v==='')return '-';if(typeof v==='boolean')return v?'Yes':'No';if(Array.isArray(v))return v.map(show).join(', ');if(typeof v==='object')return Object.entries(v).map(([k,v])=>`${label(k)}: ${show(v)}`).join(' · ');if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v))return new Date(v).toLocaleString();return String(v);}
@@ -54,7 +54,7 @@ export function DataTable({rows,columns,refs={},actions}:{rows:Row[];columns:str
  const reference=(key:string,value:unknown)=>{const ref=key==='project_id'?'projects':key==='site_id'?'sites':key.includes('warehouse')||key==='destination_id'?'warehouses':key==='vehicle_id'?'assets':key==='driver_id'?'drivers':key==='material_id'?'materials':key==='department_id'?'departments':key==='cost_center_id'?'costCenters':undefined;return ref?refs[ref]?.find(r=>r.id===value):undefined;};
  return <div className="table-scroll"><table className="manage-table"><thead><tr>{columns.map(c=><th key={c}>{label(c)}</th>)}{actions&&<th>Actions</th>}</tr></thead><tbody>{rows.map((row,i)=><tr key={row.id??String(i)}>{columns.map(c=><td key={c} data-label={label(c)}>{c==='status'?<StatusPill status={String(row[c])}/>:show(reference(c,row[c])?.name??reference(c,row[c])?.vehicle_number??row[c])}</td>)}{actions&&<td className="manage-actions">{actions(row)}</td>}</tr>)}</tbody></table>{!rows.length&&<div className="org-state" role="status">No records to display in your authorized scope.</div>}</div>;
 }
-function FieldInput({field,value,onChange,refs,values}:{field:Field;value:unknown;onChange:(v:unknown)=>void;refs:Record<string,Row[]>;values:Record<string,unknown>}) {
+function FieldInput({field,value,onChange,refs,values,error}:{field:Field;value:unknown;onChange:(v:unknown)=>void;refs:Record<string,Row[]>;values:Record<string,unknown>;error?:string}) {
  let choices=field.ref?refs[field.ref]??[]:[];
  if(['departments','costCenters'].includes(field.ref??''))choices=choices.filter(r=>r.is_active||r.id===value);
  if(field.ref==='sites'&&values.project_id)choices=choices.filter(r=>r.project_id===values.project_id);
@@ -63,8 +63,9 @@ function FieldInput({field,value,onChange,refs,values}:{field:Field;value:unknow
  return <label className={field.type==='checkbox'?'manage-checkbox':'manage-field'} htmlFor={id}><span>{field.label}{!field.optional&&field.type!=='checkbox'?' *':''}</span>
   {field.ref||field.options?<select id={id} required={!field.optional} value={String(value??'')} onChange={e=>onChange(e.target.value)}><option value="">Select {field.label.toLowerCase()}</option>{field.ref?choices.map(r=><option value={r.id} key={r.id}>{String(r.name??r.vehicle_number??r.full_name??r.code)}{r.unit?' ('+r.unit+')':''}</option>):field.options!.map(o=><option key={o} value={o}>{label(o.toLowerCase())}</option>)}</select>
   :field.type==='textarea'?<textarea id={id} required={!field.optional} maxLength={2000} value={String(value??'')} onChange={e=>onChange(e.target.value)}/>
-  :<input id={id} type={field.type??'text'} required={!field.optional&&field.type!=='checkbox'} checked={field.type==='checkbox'?Boolean(value):undefined} value={field.type==='checkbox'?undefined:String(value??'')} min={field.min??(field.type==='number'?0:undefined)} step={field.type==='number'?'.001':undefined} minLength={field.type==='password'?12:undefined} maxLength={field.type==='password'?72:255} autoComplete={field.type==='password'?'new-password':undefined} onChange={e=>onChange(field.type==='checkbox'?e.target.checked:e.target.value)}/>}
+  :<input id={id} type={field.type??'text'} required={!field.optional&&field.type!=='checkbox'} checked={field.type==='checkbox'?Boolean(value):undefined} value={field.type==='checkbox'?undefined:String(value??'')} min={field.min??(field.type==='number'?0:undefined)} step={field.type==='number'?'.001':undefined} minLength={field.type==='password'?12:undefined} maxLength={field.type==='password'?72:255} autoComplete={field.type==='password'?'new-password':undefined} aria-invalid={error?true:undefined} aria-describedby={error?id+'-error':undefined} onChange={e=>onChange(field.type==='checkbox'?e.target.checked:e.target.value)}/>}
   {field.hint&&<small>{field.hint}</small>}
+  {error&&<small id={id+'-error'} className="field-error" role="alert">{error}</small>}
  </label>;
 }
 export function ResourcePage({resource,context,onChanged,scope}:{resource:Resource;context:Context;onChanged:()=>void;scope:string}) {
@@ -72,6 +73,7 @@ export function ResourcePage({resource,context,onChanged,scope}:{resource:Resour
  const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1);
  const [refs,setRefs]=useState<Record<string,Row[]>>({}),[editor,setEditor]=useState<Row| 'new'|null>(null),[values,setValues]=useState<Record<string,unknown>>({}),[action,setAction]=useState<{row:Row;name:string}|null>(null),[details,setDetails]=useState<Row[]|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const inFlight=useRef(false);
+ const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
  const allRefs={...refs,projects:context.projects,sites:context.sites,warehouses:context.warehouses};
  const refresh=()=>{setRevision(v=>v+1);onChanged();};
  useEffect(()=>{setPage(1);},[scope]);
@@ -85,13 +87,16 @@ export function ResourcePage({resource,context,onChanged,scope}:{resource:Resour
   Promise.all(loads).catch(e=>{if(active)setError(errorMessage(e));});return()=>{active=false;};
  },[resource.path,resource.create,resource.edit,revision]);
  const openEditor=(row:Row|'new')=>{
-  setError('');setEditor(row);setValues(Object.fromEntries(resource.fields.filter(f=>!(row!=='new'&&f.key==='password')).map(f=>{
+  setError('');setFieldErrors({});setEditor(row);setValues(Object.fromEntries(resource.fields.filter(f=>!(row!=='new'&&f.key==='password')).map(f=>{
    let value:unknown=row==='new'?(f.type==='checkbox'?true:f.options?.[0]??(f.type==='number'?'0':f.key==='project_id'&&context.projects.some(p=>p.id===scope)?scope:f.key==='warehouse_id'&&context.warehouses.some(w=>w.id===scope)?scope:'')):row[f.key];
    if(value&&f.type==='date')value=String(value).slice(0,10);if(value&&f.type==='datetime-local'){const date=new Date(String(value));value=new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);}
    return [f.key,value??''];
   })));
  };
- const save=async(event:React.FormEvent)=>{event.preventDefault();if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');
+ const save=async(event:React.FormEvent)=>{event.preventDefault();if(inFlight.current)return;
+  const invalid=Object.fromEntries(resource.fields.flatMap(f=>{const message=f.maxLength?codeError(f.label,values[f.key]):undefined;return message?[[f.key,message]]:[];}));
+  setFieldErrors(invalid);if(Object.keys(invalid).length)return;
+  inFlight.current=true;setBusy(true);setError('');
   try{
    const fields=resource.fields.filter(f=>!(editor!=='new'&&f.key==='password'));
    const body=Object.fromEntries(fields.flatMap(f=>{let value=values[f.key];if(f.optional&&(value===''||value===undefined))return f.ref||f.type==='date'||f.type==='number'?[[f.key,null]]:[];if(f.type==='number')value=Number(value);if(f.type==='datetime-local')value=new Date(String(value)).toISOString();return [[f.key,value]];}));
@@ -128,7 +133,7 @@ export function ResourcePage({resource,context,onChanged,scope}:{resource:Resour
   </div>
   {resource.path==='warehouse/inventory'&&location.pathname.startsWith('/warehouse/')&&<p className="manage-help">Register materials in <Link to="/warehouse/materials">Material Master</Link>, then post a goods receipt to add stock.</p>}
   {['warehouse/counts','warehouse/adjustments'].includes(resource.path)&&<p className="manage-help">A separate authorized Warehouse Manager must post your reconciliation. If stock has changed, cancel and recount.</p>}
-  {editor&&<Modal title={editor==='new'?'Create '+resource.title:'Edit '+resource.title} onClose={()=>{if(!busy){setEditor(null);setValues({});setError('');}}}><form onSubmit={save}><div className="manage-form-grid">{resource.fields.filter(f=>!(editor!=='new'&&f.key==='password')).map(f=><FieldInput key={f.key} field={f} value={values[f.key]} values={values} refs={allRefs} onChange={value=>setValues(v=>({...v,[f.key]:value,...(f.key==='project_id'?{site_id:''}:{})}))}/>)}</div>{error&&<p className="manage-error" role="alert">{error}</p>}<div className="dialog-footer"><button type="button" className="button button-outline" disabled={busy} onClick={()=>setEditor(null)}>Cancel</button><button className="button button-primary" disabled={busy}>{busy?'Saving...':'Save record'}</button></div></form></Modal>}
+  {editor&&<Modal title={editor==='new'?'Create '+resource.title:'Edit '+resource.title} onClose={()=>{if(!busy){setEditor(null);setValues({});setError('');}}}><form onSubmit={save}><div className="manage-form-grid">{resource.fields.filter(f=>!(editor!=='new'&&f.key==='password')).map(f=><FieldInput key={f.key} field={f} value={values[f.key]} values={values} refs={allRefs} error={fieldErrors[f.key]} onChange={value=>{setValues(v=>({...v,[f.key]:value,...(f.key==='project_id'?{site_id:''}:{})}));setFieldErrors(({[f.key]:_cleared,...rest})=>rest);}}/>)}</div>{error&&<p className="manage-error" role="alert">{error}</p>}<div className="dialog-footer"><button type="button" className="button button-outline" disabled={busy} onClick={()=>setEditor(null)}>Cancel</button><button className="button button-primary" disabled={busy}>{busy?'Saving...':'Save record'}</button></div></form></Modal>}
   {action&&<Modal title={label(action.name)+' · '+String(action.row.reference??action.row.full_name??'Confirm operation')} onClose={()=>{if(!busy){setAction(null);setValues({});setError('');}}}><form onSubmit={e=>{e.preventDefault();void runAction();}}>
    {action.name==='access'?<div className="access-grid">{(['projects','sites','warehouses'] as const).map(key=><fieldset key={key}><legend>{label(key)}</legend>{context[key].map(row=><label className="manage-checkbox" key={row.id}><input type="checkbox" checked={((values[key==='projects'?'project_ids':key==='sites'?'site_ids':'warehouse_ids']??[])as string[]).includes(row.id)} onChange={e=>{const field=key==='projects'?'project_ids':key==='sites'?'site_ids':'warehouse_ids';setValues(v=>({...v,[field]:e.target.checked?[...(v[field]as string[]??[]),row.id]:(v[field]as string[]).filter(id=>id!==row.id)}));}}/>{String(row.name)}</label>)}</fieldset>)}</div>
    :action.name==='password'?<FieldInput field={{key:'password',label:'New password',type:'password'}} value={values.password} values={values} refs={{}} onChange={password=>setValues({password})}/>
